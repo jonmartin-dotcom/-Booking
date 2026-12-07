@@ -22,7 +22,7 @@ create table if not exists public.invoices (
   customer_no text not null default '',
   customer_name text not null default '',
   amount numeric(12, 2) not null default 0,
-  -- pending: under sending til Unimicro; created: fakturakladd i Unimicro; invoiced: fakturert i Unimicro, ikke sendt;
+  -- pending: under sending; exported: med i en importfil til PowerOffice; created: fakturakladd i Unimicro; invoiced: fakturert i Unimicro, ikke sendt;
   -- sent: sendt til kunden; failed: Unimicro avviste (ordrene er frigitt igjen)
   status text not null default 'pending',
   accounting_id text,
@@ -42,7 +42,11 @@ do $$ begin
   end if;
 end $$;
 alter table public.invoices drop constraint if exists invoices_status_check;
-alter table public.invoices add constraint invoices_status_check check (status in ('pending', 'created', 'invoiced', 'sent', 'failed'));
+alter table public.invoices add constraint invoices_status_check check (status in ('pending', 'exported', 'created', 'invoiced', 'sent', 'failed'));
+-- Ordrenummer i importfilen til PowerOffice (OrderNo). Høye tall så de ikke kolliderer med ordrene i Go.
+create sequence if not exists public.invoice_doc_no_seq start 900001;
+alter table public.invoices add column if not exists doc_no bigint not null default nextval('public.invoice_doc_no_seq');
+grant usage, select on sequence public.invoice_doc_no_seq to authenticated;
 create index if not exists invoices_created_idx on public.invoices (created_at desc);
 
 alter table public.orders add column if not exists invoice_id uuid references public.invoices (id) on delete set null;
@@ -61,6 +65,26 @@ grant select on public.invoices to authenticated;
 create or replace function public.order_customer_id(o public.orders) returns uuid
 language sql stable as $$
   select case when o.bill_to = 'receiver' then o.receiver_contact_id else o.sender_contact_id end;
+$$;
+
+-- En faktura med linjene (én per ordre), slik den sendes til Unimicro eller skrives til importfilen.
+create or replace function public.invoice_json(p_invoice_id uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'id', i.id, 'kind', i.kind, 'doc_no', i.doc_no, 'status', i.status, 'created_at', i.created_at,
+    'customer_no', i.customer_no, 'customer_name', i.customer_name, 'org_no', trim(coalesce(c.org_no, '')), 'amount', i.amount,
+    'orders', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', o.id, 'order_no', o.order_no, 'pickup_date', o.pickup_date, 'delivery_date', o.delivery_date,
+        'sender', o.sender, 'receiver', o.receiver, 'price', o.price_customer,
+        'colli', (select coalesce(sum(qty), 0) from public.order_colli where order_id = o.id),
+        'weight', (select coalesce(sum(qty * weight_kg), 0) from public.order_colli where order_id = o.id)
+      ) order by coalesce(o.pickup_date, o.created_at::date), o.order_no)
+      from public.orders o where o.invoice_id = i.id
+    ), '[]'::jsonb))
+  from public.invoices i
+  left join public.contacts c on c.id = i.customer_contact_id
+  where i.id = p_invoice_id and public.is_staff();
 $$;
 
 -- Reserverer ordrene og lager fakturaradene. p_kind = 'combined' gir én faktura per kunde,
@@ -113,28 +137,19 @@ begin
     values (p_kind, grp.contact_id, trim(grp.customer_no), grp.company, grp.amount)
     returning * into inv;
     update public.orders set invoice_id = inv.id where id = any(grp.ids);
-    result := result || jsonb_build_object(
-      'id', inv.id, 'customer_no', inv.customer_no, 'customer_name', inv.customer_name, 'org_no', trim(grp.org_no), 'amount', inv.amount,
-      'orders', (
-        select jsonb_agg(jsonb_build_object(
-          'id', o.id, 'order_no', o.order_no, 'pickup_date', o.pickup_date, 'delivery_date', o.delivery_date,
-          'sender', o.sender, 'receiver', o.receiver, 'price', o.price_customer,
-          'colli', (select coalesce(sum(qty), 0) from public.order_colli where order_id = o.id),
-          'weight', (select coalesce(sum(qty * weight_kg), 0) from public.order_colli where order_id = o.id)
-        ) order by array_position(grp.ids, o.id))
-        from public.orders o where o.id = any(grp.ids)
-      ));
+    result := result || public.invoice_json(inv.id);
   end loop;
   return result;
 end $$;
 
--- Unimicro tok imot fakturaen: marker ordrene som fakturert. p_status: created, invoiced eller sent.
+-- Fakturaen er laget (importfil til PowerOffice eller i Unimicro): marker ordrene som fakturert.
+-- p_status: exported, created, invoiced eller sent.
 drop function if exists public.finish_invoicing(uuid, text, text, boolean);
 create or replace function public.finish_invoicing(p_invoice_id uuid, p_accounting_id text, p_invoice_no text, p_status text, p_note text default '')
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.can_invoice() then raise exception 'Du har ikke faktureringstilgang'; end if;
-  if p_status not in ('created', 'invoiced', 'sent') then raise exception 'Ukjent status'; end if;
+  if p_status not in ('exported', 'created', 'invoiced', 'sent') then raise exception 'Ukjent status'; end if;
   update public.invoices set status = p_status,
     accounting_id = p_accounting_id, invoice_no = p_invoice_no, error = coalesce(p_note, '')
   where id = p_invoice_id;
@@ -154,6 +169,8 @@ revoke execute on function public.start_invoicing(uuid[], text) from anon, publi
 revoke execute on function public.finish_invoicing(uuid, text, text, text, text) from anon, public;
 revoke execute on function public.fail_invoicing(uuid, text) from anon, public;
 grant execute on function public.can_invoice() to authenticated;
+revoke execute on function public.invoice_json(uuid) from anon, public;
+grant execute on function public.invoice_json(uuid) to authenticated;
 grant execute on function public.start_invoicing(uuid[], text) to authenticated;
 grant execute on function public.finish_invoicing(uuid, text, text, text, text) to authenticated;
 grant execute on function public.fail_invoicing(uuid, text) to authenticated;

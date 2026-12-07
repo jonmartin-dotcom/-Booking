@@ -7,7 +7,7 @@ Bookingsystem for transportoppdrag. Megleren booker ordrer med avsender, mottake
 - **Planlegging:** ukeplan med hentinger og leveringer. Dra kort mellom dager og sett lovet leveringsdato på kortet.
 - **Kontakter:** firmaer med org.nr., kundenummer og fakturainformasjon.
 - **Transportører:** sjåfører og transportfirmaer.
-- **Fakturering** (administrator og bookere med faktureringstilgang): velg kunde, huk av ufakturerte ordrer og lag samlefaktura eller enkeltfakturaer i Unimicro.
+- **Fakturering** (administrator og bookere med faktureringstilgang): velg kunde, huk av ufakturerte ordrer og lag samlefaktura eller enkeltfakturaer (importfil til PowerOffice nå, Unimicro senere).
 - **Brukere** (kun administrator): gi nye brukere tilgang og faktureringstilgang.
 
 Teknikk: React + Vite (statisk nettside), Supabase (Postgres, innlogging og fillagring). Nettsiden ligger gratis på Cloudflare Workers.
@@ -51,6 +51,14 @@ Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 ### Eget domene
 
 I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
+
+## Fakturering: importfil til PowerOffice (frem til Unimicro er koblet til)
+
+Så lenge Unimicro-nøklene ikke er lagt inn i Cloudflare, lager **Fakturer** en Excel-fil (.xlsx) i PowerOffice Go sitt importformat for ordre ([ordreimport](https://hjelpesenter.poweroffice.no/ordreimport-filoppsett)). Samlefaktura gir én ordre per kunde med én linje per oppdrag; enkeltfakturaer gir én ordre per oppdrag. Ordrene føres på avdelingskode **3** (Transport) og merkes som Fakturert i bookingsystemet når filen lages. Filen kan lastes ned igjen fra «Siste fakturaer».
+
+- Første gang fyller du inn **varenummeret for frakt** i PowerOffice i dialogen. Det huskes i nettleseren.
+- Kunden må ha **kundenummer** i kontaktboken (samme som i PowerOffice).
+- Import i PowerOffice Go: **Meny → Import → Standardimport → Velg fil → Last opp → Importer**. Fakturaene ligger da under **Fakturering → Ordre**, der du ser over og sender dem.
 
 ## Fakturering i Unimicro
 
