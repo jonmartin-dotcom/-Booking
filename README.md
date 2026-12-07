@@ -56,7 +56,7 @@ I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom
 
 Fakturaene lages i PowerOffice Go for Spring Nova Logistikk AS. Hver ordre blir én fakturalinje med ordrenummer, dato, fra/til, kolli og vekt. Kunden er den som står under «Faktureres til» på ordren, og den må ha **kundenummer** i kontaktboken (samme nummer som i PowerOffice).
 
-Fakturaene legges som **ordre** i PowerOffice (Fakturering → Ordre), der du ser over og sender dem. Ordrene i bookingsystemet merkes som Fakturert.
+Fakturaen lages i PowerOffice og sendes til kunden med en gang (EHF, eFaktura eller PDF på e-post, PowerOffice velger selv). Ordrene i bookingsystemet merkes som Fakturert. Hvis PowerOffice ikke lar integrasjonen sende, blir fakturaen liggende som ordre i PowerOffice (Fakturering → Ordre), og siden sier fra.
 
 ### Oppsett
 
@@ -70,7 +70,9 @@ Fakturaene legges som **ordre** i PowerOffice (Fakturering → Ordre), der du se
    - `POWEROFFICE_SUBSCRIPTION_KEY`
    - `POWEROFFICE_PRODUCT_CODE` = varenummeret fra steg 3
    - `POWEROFFICE_ENV` = `production` (uten denne går alt til PowerOffice sitt demo-miljø)
-   - Valgfritt: `POWEROFFICE_SEND` = `auto` for å sende fakturaen til kunden med en gang (EHF/e-post). Det krever at PowerOffice gir integrasjonen tilgang til utsending.
+   - Valgfritt: `POWEROFFICE_SEND` = `draft` hvis fakturaene heller skal ses over og sendes fra PowerOffice.
+
+   Automatisk utsending krever en egen tilgang som PowerOffice må slå på for integrasjonen. Be om den når du registrerer integrasjonen ("createAndSendInvoice").
 
 Nøklene ligger bare i Cloudflare og brukes av serveren. De sendes aldri til nettleseren og skal ikke inn i GitHub.
 

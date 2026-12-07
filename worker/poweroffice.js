@@ -6,8 +6,9 @@
 //   POWEROFFICE_SUBSCRIPTION_KEY  Subscription key (Developer Portal → Profile)
 //   POWEROFFICE_PRODUCT_CODE      Varenummeret for frakt i Go. Varen bestemmer salgskonto og MVA.
 //   POWEROFFICE_ENV               "demo" eller "production" (standard: demo)
-//   POWEROFFICE_SEND              "draft" (standard): fakturaen legges som ordre i Go og sendes derfra.
-//                                 "auto": sendes til kunden med en gang (EHF/e-post). Krever egen tilgang fra PowerOffice.
+//   POWEROFFICE_SEND              "auto" (standard): fakturaen sendes til kunden med en gang (EHF, eFaktura eller e-post).
+//                                 Krever at PowerOffice har gitt integrasjonen tilgang til utsending.
+//                                 "draft": fakturaen legges bare som ordre i Go og sendes derfra.
 //
 // Brukerens Supabase-innlogging sendes med, og databasen sjekker faktureringstilgangen.
 
@@ -27,7 +28,7 @@ function settings(env) {
     clientKey: (env.POWEROFFICE_CLIENT_KEY || '').trim(),
     subKey: (env.POWEROFFICE_SUBSCRIPTION_KEY || '').trim(),
     product: (env.POWEROFFICE_PRODUCT_CODE || '').trim(),
-    autoSend: String(env.POWEROFFICE_SEND || '').trim().toLowerCase() === 'auto',
+    autoSend: String(env.POWEROFFICE_SEND || 'auto').trim().toLowerCase() !== 'draft',
   }
   s.missing = [
     !s.appKey && 'POWEROFFICE_APPLICATION_KEY',

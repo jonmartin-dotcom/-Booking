@@ -189,7 +189,7 @@ export default function Invoicing() {
               <li key={r.id} style={{ display: 'block' }}>
                 <strong>{r.customer}</strong> · {r.orders.join(', ')} · {nok(r.amount)}
                 <small style={{ display: 'block', color: r.ok ? 'var(--ok)' : 'var(--bad)' }}>
-                  {r.ok ? `${r.sent ? 'Sendt til kunden' : 'Ligger klar i PowerOffice'}${r.poweroffice_order_no ? `, ordre nr. ${r.poweroffice_order_no}` : ''}` : r.error}
+                  {r.ok ? `${r.sent ? 'Sendt til utsending' : 'Ligger klar i PowerOffice'}${r.poweroffice_order_no ? `, ordre nr. ${r.poweroffice_order_no}` : ''}` : r.error}
                 </small>
                 {r.warning && <small style={{ display: 'block', color: 'var(--bad)' }}>{r.warning}</small>}
               </li>
