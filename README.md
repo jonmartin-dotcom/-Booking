@@ -25,7 +25,7 @@ Supabase setter gratisprosjekter på pause etter 7 dager uten bruk. Et system so
 ### 1. Supabase (database)
 
 1. Lag en konto på [supabase.com](https://supabase.com) og klikk **New project**. Velg region **Europe (Stockholm eller Frankfurt)** og lagre databasepassordet.
-2. Åpne **SQL Editor**, lim inn hele innholdet i [`supabase/migrations/20261207000000_init.sql`](supabase/migrations/20261207000000_init.sql) og klikk **Run**.
+2. Åpne **SQL Editor**, lim inn hele innholdet i [`supabase/migrations/20261207000000_init.sql`](supabase/migrations/20261207000000_init.sql) og klikk **Run**. Kjør deretter [`20261207010000_backfill_profiles.sql`](supabase/migrations/20261207010000_backfill_profiles.sql) på samme måte (den gir tilgang til brukere som ble opprettet før databasen var satt opp).
 3. Gå til **Authentication → URL Configuration** og sett **Site URL** til adressen nettsiden får i steg 2 (for eksempel `https://booking.ditt-navn.workers.dev`).
 4. Gå til **Project Settings → API** og kopier **Project URL** og **anon public key**.
 
