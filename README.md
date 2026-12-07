@@ -56,7 +56,8 @@ I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom
 
 Så lenge Unimicro-nøklene ikke er lagt inn i Cloudflare, lager **Fakturer** en Excel-fil (.xlsx) i PowerOffice Go sitt importformat for ordre ([ordreimport](https://hjelpesenter.poweroffice.no/ordreimport-filoppsett)). Samlefaktura gir én ordre per kunde med én linje per oppdrag; enkeltfakturaer gir én ordre per oppdrag. Ordrene føres på avdelingskode **3** (Transport) og merkes som Fakturert i bookingsystemet når filen lages. Filen kan lastes ned igjen fra «Siste fakturaer».
 
-- Første gang fyller du inn **varenummeret for frakt** i PowerOffice i dialogen. Det huskes i nettleseren.
+- Hvert oppdrag blir en prislinje («Ordre TO-1004 · 27.11.2026 · 3 kolli, 120 kg») med tekstlinjer for avsender, mottaker og referanse under, slik transportørenes egne fakturaer ser ut.
+- Prislinjene bruker produktet **FRAKT** (tjeneste). PowerOffice oppretter det ved første import hvis det ikke finnes. Sjekk salgskonto og MVA på produktet etterpå. Et annet produkt kan velges i dialogen.
 - Kunden må ha **kundenummer** i kontaktboken (samme som i PowerOffice).
 - Import i PowerOffice Go: **Meny → Import → Standardimport → Velg fil → Last opp → Importer**. Fakturaene ligger da under **Fakturering → Ordre**, der du ser over og sender dem.
 

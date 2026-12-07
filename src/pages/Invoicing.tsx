@@ -6,7 +6,7 @@ import { errText, fmtDate, nok, statusLabel } from '../lib/format'
 import type { Contact, Invoice, Order } from '../lib/types'
 import { Dialog, useConfirm } from '../ui'
 import { download } from '../lib/xlsx'
-import { powerOfficeFile, type FileSettings, type InvoicePayload } from '../lib/poweroffice-file'
+import { DEFAULT_PRODUCT, powerOfficeFile, type FileSettings, type InvoicePayload } from '../lib/poweroffice-file'
 
 type Config = { ready: boolean; missing: string[]; production: boolean; autoSend: boolean; mode: 'auto' | 'invoice' | 'draft' }
 type Result = { id: string; customer: string; amount: number; orders: string[]; ok: boolean; status?: 'exported' | 'created' | 'invoiced' | 'sent'; invoice_no?: string | null; error?: string; warning?: string }
@@ -85,7 +85,6 @@ export default function Invoicing() {
   const pickCustomer = (id: string) => { setCustomer(id); setSel(new Set()); setResults(null); setMsg({ t: '' }) }
 
   async function runFile(kind: 'combined' | 'single') {
-    if (!fileSettings.productCode.trim()) { setMsg({ t: 'Fyll inn varenummeret for frakt i PowerOffice.', cls: 'err' }); return }
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(fileSettings))
     setBusy(true); setMsg({ t: 'Lager fil…' })
     let invs: InvoicePayload[] = []
@@ -264,8 +263,8 @@ export default function Invoicing() {
         {fileMode && (
           <div className="grid" style={{ marginTop: 14 }}>
             <div className="c3">
-              <label htmlFor="po-product">Varenummer for frakt i PowerOffice <b>*</b></label>
-              <input id="po-product" value={fileSettings.productCode} onChange={e => setFileSettings(f => ({ ...f, productCode: e.target.value }))} />
+              <label htmlFor="po-product">Produkt i PowerOffice</label>
+              <input id="po-product" placeholder={DEFAULT_PRODUCT} value={fileSettings.productCode} onChange={e => setFileSettings(f => ({ ...f, productCode: e.target.value }))} />
             </div>
             <div className="c3">
               <label htmlFor="po-dept">Avdelingskode</label>
@@ -274,7 +273,7 @@ export default function Invoicing() {
           </div>
         )}
         <p className="note" style={{ marginTop: 12 }}>
-          {fileMode ? 'Du får en fil (.xlsx) som importeres i PowerOffice Go. Der ser du over og sender fakturaene.' : config?.mode === 'draft' ? 'Fakturaene legges som kladd i Unimicro, der du ser over og sender dem.' : config?.mode === 'invoice' ? 'Fakturaene bokføres i Unimicro, og du sender dem derfra.' : 'Fakturaene bokføres i Unimicro og sendes til kunden med en gang.'}
+          {fileMode ? 'Du får en fil (.xlsx) som importeres i PowerOffice Go. Hvert oppdrag får ordre, dato, kolli, vekt, avsender, mottaker og referanse. Produktet FRAKT opprettes i PowerOffice første gang hvis det ikke finnes.' : config?.mode === 'draft' ? 'Fakturaene legges som kladd i Unimicro, der du ser over og sender dem.' : config?.mode === 'invoice' ? 'Fakturaene bokføres i Unimicro, og du sender dem derfra.' : 'Fakturaene bokføres i Unimicro og sendes til kunden med en gang.'}
         </p>
         <div className="row"><button type="button" disabled={busy} onClick={() => setAsk(false)}>Avbryt</button></div>
       </Dialog>
