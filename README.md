@@ -9,13 +9,13 @@ Bookingsystem for transportoppdrag. Megleren booker ordrer med avsender, mottake
 - **Transportører:** sjåfører og transportfirmaer.
 - **Brukere** (kun administrator): gi nye brukere tilgang.
 
-Teknikk: React + Vite (statisk nettside), Supabase (Postgres, innlogging og fillagring). Nettsiden kan ligge gratis på Cloudflare Pages.
+Teknikk: React + Vite (statisk nettside), Supabase (Postgres, innlogging og fillagring). Nettsiden ligger gratis på Cloudflare Workers.
 
 ## Kostnad
 
 | Tjeneste | Plan | Pris |
 | --- | --- | --- |
-| Cloudflare Pages | Free (kommersiell bruk er tillatt) | 0 kr |
+| Cloudflare Workers | Free: 100 000 forespørsler per dag, statiske filer er gratis | 0 kr |
 | Supabase | Free: 500 MB database, 1 GB filer | 0 kr |
 
 Supabase setter gratisprosjekter på pause etter 7 dager uten bruk. Et system som brukes daglig blir ikke satt på pause. Pro-planen (25 USD i måneden) gir daglig backup og mer plass når det trengs.
@@ -26,21 +26,22 @@ Supabase setter gratisprosjekter på pause etter 7 dager uten bruk. Et system so
 
 1. Lag en konto på [supabase.com](https://supabase.com) og klikk **New project**. Velg region **Europe (Stockholm eller Frankfurt)** og lagre databasepassordet.
 2. Åpne **SQL Editor**, lim inn hele innholdet i [`supabase/migrations/20261207000000_init.sql`](supabase/migrations/20261207000000_init.sql) og klikk **Run**.
-3. Gå til **Authentication → URL Configuration** og sett **Site URL** til adressen nettsiden får i steg 2 (for eksempel `https://transportbooking.pages.dev`).
+3. Gå til **Authentication → URL Configuration** og sett **Site URL** til adressen nettsiden får i steg 2 (for eksempel `https://booking.ditt-navn.workers.dev`).
 4. Gå til **Project Settings → API** og kopier **Project URL** og **anon public key**.
 
-### 2. Cloudflare Pages (nettsiden)
+### 2. Cloudflare Workers (nettsiden)
+
+Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 
 1. Lag en konto på [cloudflare.com](https://dash.cloudflare.com/sign-up).
-2. Gå til **Workers & Pages → Create → Pages → Connect to Git** og velg dette repoet.
-3. Byggeinnstillinger:
-   - Framework preset: **Vite**
+2. Gå til **Workers & Pages → Create → Import a repository** og velg dette repoet.
+3. Byggeinnstillinger (står normalt riktig av seg selv):
    - Build command: `npm run build`
-   - Build output directory: `dist`
-4. Under **Environment variables** legger du inn:
-   - `VITE_SUPABASE_URL` = Project URL fra Supabase
-   - `VITE_SUPABASE_ANON_KEY` = anon public key fra Supabase
-5. Klikk **Save and Deploy**. Hver gang koden endres i GitHub, publiseres nettsiden på nytt automatisk.
+   - Deploy command: `npx wrangler deploy`
+4. Under **Settings → Variables and secrets** (runtime) legger du inn:
+   - `VITE_SUPABASE_URL` = Project URL fra Supabase, for eksempel `https://abcd.supabase.co`
+   - `VITE_SUPABASE_ANON_KEY` = publishable/anon key fra Supabase
+5. Hver gang koden endres i GitHub, bygges og publiseres siden på nytt automatisk.
 
 ### 3. Første bruker
 
@@ -48,11 +49,11 @@ Supabase setter gratisprosjekter på pause etter 7 dager uten bruk. Et system so
 
 ### Eget domene
 
-I Cloudflare Pages: **Custom domains → Set up a domain**. Husk å oppdatere Site URL i Supabase.
+I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
 
 ## Flere prosjekter på samme sted
 
-Andre nettsider (for eksempel Fortollingsdokumentasjon) legges inn som egne Pages-prosjekter i samme Cloudflare-konto. Supabase-gratisplanen gir to aktive prosjekter.
+Andre nettsider (for eksempel Fortollingsdokumentasjon) legges inn som egne Workers i samme Cloudflare-konto. Supabase-gratisplanen gir to aktive prosjekter.
 
 ## Sjåførapp (senere)
 
