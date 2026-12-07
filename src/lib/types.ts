@@ -25,7 +25,13 @@ export type Order = {
   sender_contact_id: string | null; receiver_contact_id: string | null; bill_to: 'sender' | 'receiver'
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
   carrier_id: string | null; price_customer: number | null; price_carrier: number | null; notes: string
+  invoice_id?: string | null; invoiced_at?: string | null
   created_at: string; order_colli?: Colli[]
 }
 
-export type Profile = { id: string; full_name: string; email: string; role: 'admin' | 'broker' | 'driver' | 'pending'; carrier_id: string | null }
+export type Profile = { id: string; full_name: string; email: string; role: 'admin' | 'broker' | 'driver' | 'pending'; carrier_id: string | null; can_invoice?: boolean }
+
+export type Invoice = {
+  id: string; kind: 'combined' | 'single'; customer_contact_id: string | null; customer_no: string; customer_name: string
+  amount: number; status: 'pending' | 'created' | 'sent' | 'failed'; poweroffice_order_no: string | null; error: string; created_at: string
+}

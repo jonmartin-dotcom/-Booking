@@ -30,7 +30,7 @@ export default function Users() {
       <p className="note">Nye brukere oppretter konto på innloggingssiden og får tilgang når du gir dem en rolle her.</p>
       <div className="scroll">
         <table className="stack">
-          <thead><tr><th>Navn</th><th>Rolle</th><th>Transportør (for sjåfører)</th></tr></thead>
+          <thead><tr><th>Navn</th><th>Rolle</th><th>Fakturering</th><th>Transportør (for sjåfører)</th></tr></thead>
           <tbody>
             {users.map(u => (
               <tr key={u.id} style={{ cursor: 'default' }}>
@@ -39,6 +39,11 @@ export default function Users() {
                   <select aria-label={'Rolle for ' + u.full_name} value={u.role} disabled={u.id === me.id} onChange={e => set(u.id, { role: e.target.value as Profile['role'] })}>
                     {ROLES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
                   </select>
+                </td>
+                <td data-l="Fakturering">
+                  {u.role === 'admin' ? <small>Alltid (administrator)</small> : u.role === 'broker' && (
+                    <label className="chk"><input type="checkbox" checked={!!u.can_invoice} onChange={e => set(u.id, { can_invoice: e.target.checked })} /> Kan fakturere</label>
+                  )}
                 </td>
                 <td data-l="Transportør">
                   {u.role === 'driver' && (

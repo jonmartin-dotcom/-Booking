@@ -1,0 +1,252 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useData } from '../lib/data'
+import { errText, fmtDate, nok, statusLabel } from '../lib/format'
+import type { Contact, Invoice, Order } from '../lib/types'
+import { Dialog, useConfirm } from '../ui'
+
+type Config = { ready: boolean; missing: string[]; production: boolean; autoSend: boolean }
+type Result = { id: string; customer: string; amount: number; orders: string[]; ok: boolean; sent?: boolean; poweroffice_order_no?: string | null; error?: string; warning?: string }
+
+const billTo = (o: Order) => (o.bill_to === 'receiver' ? o.receiver_contact_id : o.sender_contact_id) ?? ''
+const open = (o: Order) => o.status !== 'cancelled' && o.status !== 'invoiced' && !o.invoice_id
+const INVOICE_STATUS: Record<Invoice['status'], string> = {
+  pending: 'Sendes…', created: 'Ligger i PowerOffice', sent: 'Sendt til kunden', failed: 'Feilet',
+}
+
+export default function Invoicing() {
+  const { orders, contacts, loading, refresh } = useData()
+  const confirm = useConfirm()
+  const [customer, setCustomer] = useState('')
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [ask, setAsk] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [results, setResults] = useState<Result[] | null>(null)
+  const [msg, setMsg] = useState<{ t: string; cls?: string }>({ t: '' })
+  const [config, setConfig] = useState<Config | null>(null)
+  const [history, setHistory] = useState<Invoice[]>([])
+
+  const contactById = useMemo(() => new Map(contacts.map(c => [c.id, c])), [contacts])
+  const loadHistory = useCallback(() => {
+    supabase.from('invoices').select('*').order('created_at', { ascending: false }).limit(30)
+      .then(({ data, error }) => { if (!error) setHistory(data as Invoice[]) })
+  }, [])
+  useEffect(() => {
+    loadHistory()
+    fetch('/api/invoice/config').then(r => (r.ok ? r.json() : null)).then(setConfig).catch(() => setConfig(null))
+  }, [loadHistory])
+
+  // Uninvoiced orders grouped by the customer who pays
+  const groups = useMemo(() => {
+    const m = new Map<string, { id: string; name: string; contact?: Contact; orders: Order[]; sum: number }>()
+    for (const o of orders.filter(open)) {
+      const id = billTo(o) || 'none'
+      const c = contactById.get(id)
+      const g = m.get(id) ?? { id, name: c?.company ?? 'Uten fakturakunde i kontaktboken', contact: c, orders: [], sum: 0 }
+      g.orders.push(o); g.sum += Number(o.price_customer) || 0
+      m.set(id, g)
+    }
+    return [...m.values()].sort((a, b) => (a.id === 'none' ? 1 : 0) - (b.id === 'none' ? 1 : 0) || a.name.localeCompare(b.name, 'nb'))
+  }, [orders, contactById])
+
+  const list = useMemo(() => {
+    const g = customer === '*' ? groups : groups.filter(x => x.id === customer)
+    return g.flatMap(x => x.orders).sort((a, b) => (a.pickup_date || a.created_at).localeCompare(b.pickup_date || b.created_at))
+  }, [groups, customer])
+
+  // Why an order cannot be invoiced yet (empty when it can)
+  const problem = (o: Order) => {
+    const c = contactById.get(billTo(o))
+    if (!c) return 'Mangler fakturakunde: velg avsender/mottaker fra kontaktboken på ordren'
+    if (!/^\d+$/.test(c.customer_no.trim())) return `${c.company} mangler kundenummer i kontaktboken`
+    if (!Number(o.price_customer)) return 'Mangler pris til kunde'
+    return ''
+  }
+  const ok = list.filter(o => !problem(o))
+  const chosen = orders.filter(o => sel.has(o.id) && open(o))
+  const chosenSum = chosen.reduce((a, o) => a + (Number(o.price_customer) || 0), 0)
+  const chosenCustomers = new Set(chosen.map(billTo)).size
+  const allOn = ok.length > 0 && ok.every(o => sel.has(o.id))
+
+  const toggle = (id: string, on: boolean) => setSel(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n })
+  const pickCustomer = (id: string) => { setCustomer(id); setSel(new Set()); setResults(null); setMsg({ t: '' }) }
+
+  async function run(kind: 'combined' | 'single') {
+    setBusy(true); setMsg({ t: 'Sender til PowerOffice…' })
+    try {
+      const { data } = await supabase.auth.getSession()
+      const r = await fetch('/api/invoice', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session?.access_token ?? '') },
+        body: JSON.stringify({ kind, order_ids: chosen.map(o => o.id) }),
+      })
+      const body = await r.json().catch(() => ({ error: `Serveren svarte ${r.status}` }))
+      if (!r.ok) throw new Error(body.error || `Serveren svarte ${r.status}`)
+      const res = body.results as Result[]
+      setResults(res)
+      const good = res.filter(x => x.ok).length
+      setMsg(good === res.length
+        ? { t: `${good} ${good === 1 ? 'faktura' : 'fakturaer'} laget i PowerOffice.`, cls: 'good' }
+        : { t: `${good} av ${res.length} fakturaer gikk gjennom. Se feilene under.`, cls: 'err' })
+      setSel(new Set()); setAsk(false)
+    } catch (e) {
+      setMsg({ t: errText(e), cls: 'err' }); setAsk(false)
+    } finally {
+      setBusy(false); refresh(); loadHistory()
+    }
+  }
+
+  async function release(inv: Invoice) {
+    const yes = await confirm.ask(`Frigi ordrene på fakturaen til ${inv.customer_name}? Sjekk først i PowerOffice at fakturaen ikke ble laget.`, 'Frigi ordrene')
+    if (!yes) return
+    const { error } = await supabase.rpc('fail_invoicing', { p_invoice_id: inv.id, p_error: 'Frigitt manuelt' })
+    setMsg(error ? { t: errText(error), cls: 'err' } : { t: 'Ordrene er frigitt og kan faktureres på nytt.', cls: 'good' })
+    refresh(); loadHistory()
+  }
+
+  return (
+    <>
+      <div className="sheet">
+        <h2>Fakturering <small>{groups.length ? `${orders.filter(open).length} ufakturerte ordrer hos ${groups.length} kunder` : ''}</small></h2>
+        {config && !config.ready && (
+          <div className="warn" style={{ display: 'block' }}>
+            PowerOffice er ikke koblet til ennå. Du kan se og velge ordrer, men ikke fakturere før nøklene er lagt inn i Cloudflare (se README).
+          </div>
+        )}
+        {config?.ready && !config.production && (
+          <div className="warn" style={{ display: 'block' }}>Testmodus: fakturaene går til PowerOffice sitt demo-miljø, ikke til regnskapet.</div>
+        )}
+        <div className="pick">
+          <div>
+            <label htmlFor="inv-cust">Kunde</label>
+            <select id="inv-cust" value={customer} onChange={e => pickCustomer(e.target.value)}>
+              <option value="">Velg kunde…</option>
+              <option value="*">Alle kunder</option>
+              {groups.map(g => (
+                <option key={g.id} value={g.id}>{g.name} · {g.orders.length} ordre · {nok(g.sum)}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {customer !== '' && (
+          <div className="scroll">
+            <table className="stack">
+              <thead>
+                <tr>
+                  <th style={{ width: 44 }}>
+                    <input type="checkbox" aria-label="Velg alle" style={{ width: 20, minHeight: 20, margin: 0 }} checked={allOn} disabled={!ok.length}
+                      onChange={e => setSel(e.target.checked ? new Set(ok.map(o => o.id)) : new Set())} />
+                  </th>
+                  <th>Ordre</th><th>Kunde</th><th>Fra</th><th>Til</th><th>Status</th><th className="num">Beløp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map(o => {
+                  const why = problem(o)
+                  return (
+                    <tr key={o.id} style={{ cursor: why ? 'default' : 'pointer' }} onClick={() => !why && toggle(o.id, !sel.has(o.id))}>
+                      <td data-l="Velg">
+                        <input type="checkbox" aria-label={'Velg ' + o.order_no} style={{ width: 20, minHeight: 20, margin: 0 }}
+                          checked={sel.has(o.id)} disabled={!!why} onClick={e => e.stopPropagation()} onChange={e => toggle(o.id, e.target.checked)} />
+                      </td>
+                      <td data-l="Ordre">
+                        <Link className="link" to={`/ordre/${o.id}`} onClick={e => e.stopPropagation()}><strong>{o.order_no}</strong></Link>
+                        <small>{fmtDate(o.pickup_date || o.created_at)}</small>
+                        {why && <small style={{ color: 'var(--bad)' }}>{why}</small>}
+                      </td>
+                      <td data-l="Kunde">{contactById.get(billTo(o))?.company ?? '–'}<small>Kundenr. {contactById.get(billTo(o))?.customer_no || '–'}</small></td>
+                      <td data-l="Fra">{o.sender?.company}<small>{o.sender?.zip} {o.sender?.city}</small></td>
+                      <td data-l="Til">{o.receiver?.company}<small>{o.receiver?.zip} {o.receiver?.city}</small></td>
+                      <td data-l="Status"><span className="pill">{statusLabel(o.status)}</span></td>
+                      <td data-l="Beløp" className="num">{nok(o.price_customer)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            {!list.length && <div className="empty">{loading ? 'Laster…' : 'Ingen ufakturerte ordrer.'}</div>}
+          </div>
+        )}
+        {customer === '' && <div className="empty">{loading ? 'Laster…' : groups.length ? 'Velg en kunde for å se ordrene som ikke er fakturert.' : 'Alle ordrer er fakturert.'}</div>}
+      </div>
+
+      {(customer !== '' || msg.t) && (
+        <div className="bar" style={{ marginBottom: 18 }}>
+          <span className={'msg ' + (msg.cls ?? '')}>{msg.t || (chosen.length ? `${chosen.length} valgt · ${nok(chosenSum)} eks. mva` : 'Huk av ordrene du vil fakturere.')}</span>
+          <button type="button" className="pri" disabled={!chosen.length || busy || config?.ready === false} onClick={() => { setResults(null); setMsg({ t: '' }); setAsk(true) }}>
+            Fakturer{chosen.length ? ` (${chosen.length})` : ''}
+          </button>
+        </div>
+      )}
+
+      {results && (
+        <div className="sheet">
+          <h2>Resultat</h2>
+          <ul className="files">
+            {results.map(r => (
+              <li key={r.id} style={{ display: 'block' }}>
+                <strong>{r.customer}</strong> · {r.orders.join(', ')} · {nok(r.amount)}
+                <small style={{ display: 'block', color: r.ok ? 'var(--ok)' : 'var(--bad)' }}>
+                  {r.ok ? `${r.sent ? 'Sendt til kunden' : 'Ligger klar i PowerOffice'}${r.poweroffice_order_no ? `, ordre nr. ${r.poweroffice_order_no}` : ''}` : r.error}
+                </small>
+                {r.warning && <small style={{ display: 'block', color: 'var(--bad)' }}>{r.warning}</small>}
+              </li>
+            ))}
+          </ul>
+          {results.some(r => r.ok && !r.sent) && <p className="note">Åpne PowerOffice Go → Fakturering → Ordre for å se over og sende fakturaene.</p>}
+        </div>
+      )}
+
+      <Dialog open={ask} onClose={() => !busy && setAsk(false)} title="Hvordan vil du fakturere?">
+        <p>{chosen.length} ordre{chosenCustomers > 1 ? ` til ${chosenCustomers} kunder` : ''}, til sammen {nok(chosenSum)} eks. mva.</p>
+        <div style={{ display: 'grid', gap: 10 }}>
+          <button type="button" className="pri" disabled={busy} onClick={() => run('combined')} style={{ textAlign: 'left', padding: '10px 16px' }}>
+            Samlefaktura
+            <small style={{ display: 'block', fontWeight: 400 }}>
+              {chosenCustomers > 1 ? `Én faktura per kunde (${chosenCustomers} fakturaer)` : 'Én faktura'} med én linje per oppdrag
+            </small>
+          </button>
+          <button type="button" disabled={busy} onClick={() => run('single')} style={{ textAlign: 'left', padding: '10px 16px' }}>
+            Enkeltfakturaer
+            <small style={{ display: 'block', fontWeight: 400 }}>Én faktura per oppdrag ({chosen.length} fakturaer)</small>
+          </button>
+        </div>
+        <p className="note" style={{ marginTop: 12 }}>
+          {config?.autoSend ? 'Fakturaene sendes til kunden med en gang.' : 'Fakturaene legges som ordre i PowerOffice, der du ser over og sender dem.'}
+        </p>
+        <div className="row"><button type="button" disabled={busy} onClick={() => setAsk(false)}>Avbryt</button></div>
+      </Dialog>
+
+      <div className="sheet">
+        <h2>Siste fakturaer</h2>
+        <div className="scroll">
+          <table className="stack">
+            <thead><tr><th>Dato</th><th>Kunde</th><th>Type</th><th>PowerOffice</th><th className="num">Beløp</th><th></th></tr></thead>
+            <tbody>
+              {history.map(inv => {
+                const stuck = inv.status === 'pending' && Date.now() - new Date(inv.created_at).getTime() > 5 * 60_000
+                return (
+                  <tr key={inv.id} style={{ cursor: 'default' }}>
+                    <td data-l="Dato">{fmtDate(inv.created_at)}</td>
+                    <td data-l="Kunde">{inv.customer_name}<small>Kundenr. {inv.customer_no}</small></td>
+                    <td data-l="Type">{inv.kind === 'combined' ? 'Samlefaktura' : 'Enkeltfaktura'}</td>
+                    <td data-l="PowerOffice">
+                      {INVOICE_STATUS[inv.status]}{inv.poweroffice_order_no ? `, ordre nr. ${inv.poweroffice_order_no}` : ''}
+                      {inv.status === 'failed' && inv.error && <small style={{ color: 'var(--bad)' }}>{inv.error}</small>}
+                    </td>
+                    <td data-l="Beløp" className="num">{nok(inv.amount)}</td>
+                    <td>{stuck && <button type="button" onClick={() => release(inv)}>Frigi ordrene</button>}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!history.length && <div className="empty">Ingen fakturaer ennå.</div>}
+      </div>
+      {confirm.node}
+    </>
+  )
+}

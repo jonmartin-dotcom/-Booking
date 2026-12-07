@@ -11,6 +11,8 @@ import Planning from './pages/Planning'
 import Contacts from './pages/Contacts'
 import Carriers from './pages/Carriers'
 import Users from './pages/Users'
+import Invoicing from './pages/Invoicing'
+import { mayInvoice } from './lib/format'
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -106,6 +108,7 @@ function Shell({ email }: { email: string }) {
           <NavLink to="/planlegging">Planlegging</NavLink>
           <NavLink to="/kontakter">Kontakter <span className="n">{contacts.length}</span></NavLink>
           <NavLink to="/transportorer">Transportører <span className="n">{carriers.length}</span></NavLink>
+          {mayInvoice(profile) && <NavLink to="/fakturering">Fakturering</NavLink>}
           {profile.role === 'admin' && <NavLink to="/brukere">Brukere</NavLink>}
         </nav>
       </header>
@@ -119,6 +122,7 @@ function Shell({ email }: { email: string }) {
           <Route path="/planlegging" element={<Planning />} />
           <Route path="/kontakter" element={<Contacts />} />
           <Route path="/transportorer" element={<Carriers />} />
+          <Route path="/fakturering" element={mayInvoice(profile) ? <Invoicing /> : <Navigate to="/ny" replace />} />
           <Route path="/brukere" element={profile.role === 'admin' ? <Users /> : <Navigate to="/ny" replace />} />
           <Route path="*" element={<Navigate to="/ny" replace />} />
         </Routes>

@@ -7,7 +7,8 @@ Bookingsystem for transportoppdrag. Megleren booker ordrer med avsender, mottake
 - **Planlegging:** ukeplan med hentinger og leveringer. Dra kort mellom dager og sett lovet leveringsdato på kortet.
 - **Kontakter:** firmaer med org.nr., kundenummer og fakturainformasjon.
 - **Transportører:** sjåfører og transportfirmaer.
-- **Brukere** (kun administrator): gi nye brukere tilgang.
+- **Fakturering** (administrator og bookere med faktureringstilgang): velg kunde, huk av ufakturerte ordrer og lag samlefaktura eller enkeltfakturaer i PowerOffice Go.
+- **Brukere** (kun administrator): gi nye brukere tilgang og faktureringstilgang.
 
 Teknikk: React + Vite (statisk nettside), Supabase (Postgres, innlogging og fillagring). Nettsiden ligger gratis på Cloudflare Workers.
 
@@ -25,7 +26,7 @@ Supabase setter gratisprosjekter på pause etter 7 dager uten bruk. Et system so
 ### 1. Supabase (database)
 
 1. Lag en konto på [supabase.com](https://supabase.com) og klikk **New project**. Velg region **Europe (Stockholm eller Frankfurt)** og lagre databasepassordet.
-2. Åpne **SQL Editor**, lim inn hele innholdet i [`supabase/migrations/20261207000000_init.sql`](supabase/migrations/20261207000000_init.sql) og klikk **Run**. Kjør deretter de to andre filene i `supabase/migrations/` på samme måte, i rekkefølge: [`20261207010000_backfill_profiles.sql`](supabase/migrations/20261207010000_backfill_profiles.sql) gir tilgang til brukere som ble opprettet før databasen var satt opp, og [`20261207020000_grants.sql`](supabase/migrations/20261207020000_grants.sql) gir innloggede brukere tilgang til tabellene (nye Supabase-prosjekter gjør ikke dette automatisk).
+2. Åpne **SQL Editor**, lim inn hele innholdet i [`supabase/migrations/20261207000000_init.sql`](supabase/migrations/20261207000000_init.sql) og klikk **Run**. Kjør deretter de to andre filene i `supabase/migrations/` på samme måte, i rekkefølge: [`20261207010000_backfill_profiles.sql`](supabase/migrations/20261207010000_backfill_profiles.sql) gir tilgang til brukere som ble opprettet før databasen var satt opp, og [`20261207020000_grants.sql`](supabase/migrations/20261207020000_grants.sql) gir innloggede brukere tilgang til tabellene (nye Supabase-prosjekter gjør ikke dette automatisk). [`20261207030000_invoicing.sql`](supabase/migrations/20261207030000_invoicing.sql) legger til fakturering.
 3. Gå til **Authentication → URL Configuration** og sett **Site URL** til adressen nettsiden får i steg 2 (for eksempel `https://booking.ditt-navn.workers.dev`).
 4. Gå til **Project Settings → API** og kopier **Project URL** og **anon public key**.
 
@@ -50,6 +51,28 @@ Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 ### Eget domene
 
 I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
+
+## Fakturering i PowerOffice Go
+
+Fakturaene lages i PowerOffice Go for Spring Nova Logistikk AS. Hver ordre blir én fakturalinje med ordrenummer, dato, fra/til, kolli og vekt. Kunden er den som står under «Faktureres til» på ordren, og den må ha **kundenummer** i kontaktboken (samme nummer som i PowerOffice).
+
+Fakturaene legges som **ordre** i PowerOffice (Fakturering → Ordre), der du ser over og sender dem. Ordrene i bookingsystemet merkes som Fakturert.
+
+### Oppsett
+
+1. **Database:** kjør [`supabase/migrations/20261207030000_invoicing.sql`](supabase/migrations/20261207030000_invoicing.sql) i Supabase SQL Editor.
+2. **Tilgang:** under **Brukere** huker du av «Kan fakturere» for bookere som skal fakturere. Administratorer kan alltid.
+3. **Vare for frakt:** lag (eller finn) en vare i PowerOffice for frakt med riktig salgskonto og MVA. Noter varenummeret.
+4. **API-nøkler fra PowerOffice:** registrer en intern integrasjon på [developer.poweroffice.net](https://developer.poweroffice.net) (eller send e-post til go-api@poweroffice.no). Du får en *application key* på e-post og finner *subscription key* under Profile i Developer Portal. I PowerOffice Go: **Innstillinger → Integrasjoner/Extensions → Legg til → Custom extension**, lim inn application key og kopier *client key* som vises (den vises bare én gang).
+5. **Cloudflare:** åpne Workeren **booking → Settings → Variables and secrets** og legg inn (type *Secret* for nøklene):
+   - `POWEROFFICE_APPLICATION_KEY`
+   - `POWEROFFICE_CLIENT_KEY`
+   - `POWEROFFICE_SUBSCRIPTION_KEY`
+   - `POWEROFFICE_PRODUCT_CODE` = varenummeret fra steg 3
+   - `POWEROFFICE_ENV` = `production` (uten denne går alt til PowerOffice sitt demo-miljø)
+   - Valgfritt: `POWEROFFICE_SEND` = `auto` for å sende fakturaen til kunden med en gang (EHF/e-post). Det krever at PowerOffice gir integrasjonen tilgang til utsending.
+
+Nøklene ligger bare i Cloudflare og brukes av serveren. De sendes aldri til nettleseren og skal ikke inn i GitHub.
 
 ## Flere prosjekter på samme sted
 
