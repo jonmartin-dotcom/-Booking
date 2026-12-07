@@ -6,13 +6,13 @@ import { errText, fmtDate, nok, statusLabel } from '../lib/format'
 import type { Contact, Invoice, Order } from '../lib/types'
 import { Dialog, useConfirm } from '../ui'
 
-type Config = { ready: boolean; missing: string[]; production: boolean; autoSend: boolean }
-type Result = { id: string; customer: string; amount: number; orders: string[]; ok: boolean; sent?: boolean; poweroffice_order_no?: string | null; error?: string; warning?: string }
+type Config = { ready: boolean; missing: string[]; production: boolean; autoSend: boolean; mode: 'auto' | 'invoice' | 'draft' }
+type Result = { id: string; customer: string; amount: number; orders: string[]; ok: boolean; status?: 'created' | 'invoiced' | 'sent'; invoice_no?: string | null; error?: string; warning?: string }
 
 const billTo = (o: Order) => (o.bill_to === 'receiver' ? o.receiver_contact_id : o.sender_contact_id) ?? ''
 const open = (o: Order) => o.status !== 'cancelled' && o.status !== 'invoiced' && !o.invoice_id
 const INVOICE_STATUS: Record<Invoice['status'], string> = {
-  pending: 'Sendes…', created: 'Ligger i PowerOffice', sent: 'Sendt til kunden', failed: 'Feilet',
+  pending: 'Sendes…', created: 'Fakturakladd i Unimicro', invoiced: 'Fakturert i Unimicro, ikke sendt', sent: 'Sendt til kunden', failed: 'Feilet',
 }
 
 export default function Invoicing() {
@@ -59,7 +59,7 @@ export default function Invoicing() {
   const problem = (o: Order) => {
     const c = contactById.get(billTo(o))
     if (!c) return 'Mangler fakturakunde: velg avsender/mottaker fra kontaktboken på ordren'
-    if (!/^\d+$/.test(c.customer_no.trim())) return `${c.company} mangler kundenummer i kontaktboken`
+    if (!/^\d+$/.test(c.customer_no.trim()) && !c.org_no.trim()) return `${c.company} mangler kundenummer og org.nr. i kontaktboken`
     if (!Number(o.price_customer)) return 'Mangler pris til kunde'
     return ''
   }
@@ -73,7 +73,7 @@ export default function Invoicing() {
   const pickCustomer = (id: string) => { setCustomer(id); setSel(new Set()); setResults(null); setMsg({ t: '' }) }
 
   async function run(kind: 'combined' | 'single') {
-    setBusy(true); setMsg({ t: 'Sender til PowerOffice…' })
+    setBusy(true); setMsg({ t: 'Sender til Unimicro…' })
     try {
       const { data } = await supabase.auth.getSession()
       const r = await fetch('/api/invoice', {
@@ -87,7 +87,7 @@ export default function Invoicing() {
       setResults(res)
       const good = res.filter(x => x.ok).length
       setMsg(good === res.length
-        ? { t: `${good} ${good === 1 ? 'faktura' : 'fakturaer'} laget i PowerOffice.`, cls: 'good' }
+        ? { t: `${good} ${good === 1 ? 'faktura' : 'fakturaer'} laget i Unimicro.`, cls: 'good' }
         : { t: `${good} av ${res.length} fakturaer gikk gjennom. Se feilene under.`, cls: 'err' })
       setSel(new Set()); setAsk(false)
     } catch (e) {
@@ -98,7 +98,7 @@ export default function Invoicing() {
   }
 
   async function release(inv: Invoice) {
-    const yes = await confirm.ask(`Frigi ordrene på fakturaen til ${inv.customer_name}? Sjekk først i PowerOffice at fakturaen ikke ble laget.`, 'Frigi ordrene')
+    const yes = await confirm.ask(`Frigi ordrene på fakturaen til ${inv.customer_name}? Sjekk først i Unimicro at fakturaen ikke ble laget.`, 'Frigi ordrene')
     if (!yes) return
     const { error } = await supabase.rpc('fail_invoicing', { p_invoice_id: inv.id, p_error: 'Frigitt manuelt' })
     setMsg(error ? { t: errText(error), cls: 'err' } : { t: 'Ordrene er frigitt og kan faktureres på nytt.', cls: 'good' })
@@ -111,11 +111,11 @@ export default function Invoicing() {
         <h2>Fakturering <small>{groups.length ? `${orders.filter(open).length} ufakturerte ordrer hos ${groups.length} kunder` : ''}</small></h2>
         {config && !config.ready && (
           <div className="warn" style={{ display: 'block' }}>
-            PowerOffice er ikke koblet til ennå. Du kan se og velge ordrer, men ikke fakturere før nøklene er lagt inn i Cloudflare (se README).
+            Unimicro er ikke koblet til ennå. Du kan se og velge ordrer, men ikke fakturere før nøklene er lagt inn i Cloudflare (se README).
           </div>
         )}
         {config?.ready && !config.production && (
-          <div className="warn" style={{ display: 'block' }}>Testmodus: fakturaene går til PowerOffice sitt demo-miljø, ikke til regnskapet.</div>
+          <div className="warn" style={{ display: 'block' }}>Testmodus: fakturaene går til Unimicro sitt testmiljø, ikke til regnskapet.</div>
         )}
         <div className="pick">
           <div>
@@ -189,13 +189,13 @@ export default function Invoicing() {
               <li key={r.id} style={{ display: 'block' }}>
                 <strong>{r.customer}</strong> · {r.orders.join(', ')} · {nok(r.amount)}
                 <small style={{ display: 'block', color: r.ok ? 'var(--ok)' : 'var(--bad)' }}>
-                  {r.ok ? `${r.sent ? 'Sendt til utsending' : 'Ligger klar i PowerOffice'}${r.poweroffice_order_no ? `, ordre nr. ${r.poweroffice_order_no}` : ''}` : r.error}
+                  {r.ok ? `${INVOICE_STATUS[r.status ?? 'created']}${r.invoice_no ? `, fakturanr. ${r.invoice_no}` : ''}` : r.error}
                 </small>
                 {r.warning && <small style={{ display: 'block', color: 'var(--bad)' }}>{r.warning}</small>}
               </li>
             ))}
           </ul>
-          {results.some(r => r.ok && !r.sent) && <p className="note">Åpne PowerOffice Go → Fakturering → Ordre for å se over og sende fakturaene.</p>}
+          {results.some(r => r.ok && r.status !== 'sent') && <p className="note">Åpne Unimicro → Salg → Faktura for å se over og sende fakturaene som ikke ble sendt.</p>}
         </div>
       )}
 
@@ -214,7 +214,7 @@ export default function Invoicing() {
           </button>
         </div>
         <p className="note" style={{ marginTop: 12 }}>
-          {config?.autoSend ? 'Fakturaene sendes til kunden med en gang.' : 'Fakturaene legges som ordre i PowerOffice, der du ser over og sender dem.'}
+          {config?.mode === 'draft' ? 'Fakturaene legges som kladd i Unimicro, der du ser over og sender dem.' : config?.mode === 'invoice' ? 'Fakturaene bokføres i Unimicro, og du sender dem derfra.' : 'Fakturaene bokføres i Unimicro og sendes til kunden med en gang.'}
         </p>
         <div className="row"><button type="button" disabled={busy} onClick={() => setAsk(false)}>Avbryt</button></div>
       </Dialog>
@@ -223,7 +223,7 @@ export default function Invoicing() {
         <h2>Siste fakturaer</h2>
         <div className="scroll">
           <table className="stack">
-            <thead><tr><th>Dato</th><th>Kunde</th><th>Type</th><th>PowerOffice</th><th className="num">Beløp</th><th></th></tr></thead>
+            <thead><tr><th>Dato</th><th>Kunde</th><th>Type</th><th>Unimicro</th><th className="num">Beløp</th><th></th></tr></thead>
             <tbody>
               {history.map(inv => {
                 const stuck = inv.status === 'pending' && Date.now() - new Date(inv.created_at).getTime() > 5 * 60_000
@@ -232,9 +232,9 @@ export default function Invoicing() {
                     <td data-l="Dato">{fmtDate(inv.created_at)}</td>
                     <td data-l="Kunde">{inv.customer_name}<small>Kundenr. {inv.customer_no}</small></td>
                     <td data-l="Type">{inv.kind === 'combined' ? 'Samlefaktura' : 'Enkeltfaktura'}</td>
-                    <td data-l="PowerOffice">
-                      {INVOICE_STATUS[inv.status]}{inv.poweroffice_order_no ? `, ordre nr. ${inv.poweroffice_order_no}` : ''}
-                      {inv.status === 'failed' && inv.error && <small style={{ color: 'var(--bad)' }}>{inv.error}</small>}
+                    <td data-l="Unimicro">
+                      {INVOICE_STATUS[inv.status]}{inv.invoice_no ? `, fakturanr. ${inv.invoice_no}` : ''}
+                      {inv.error && <small style={{ color: 'var(--bad)' }}>{inv.error}</small>}
                     </td>
                     <td data-l="Beløp" className="num">{nok(inv.amount)}</td>
                     <td>{stuck && <button type="button" onClick={() => release(inv)}>Frigi ordrene</button>}</td>

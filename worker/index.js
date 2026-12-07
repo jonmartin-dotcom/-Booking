@@ -1,6 +1,6 @@
 // Cloudflare Worker: serves the built site from ./dist, exposes the Supabase settings
-// (runtime variables) to the browser at /env.js, and sends invoices to PowerOffice Go at /api/invoice.
-import { invoice, invoiceConfig } from './poweroffice.js'
+// (runtime variables) to the browser at /env.js, and sends invoices to Unimicro at /api/invoice.
+import { invoice, invoiceConfig } from './unimicro.js'
 
 export default {
   async fetch(request, env) {

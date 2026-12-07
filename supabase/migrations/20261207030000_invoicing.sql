@@ -1,8 +1,8 @@
--- Fakturering mot PowerOffice Go.
+-- Fakturering mot Unimicro.
 -- * profiles.can_invoice: gir en booker faktureringstilgang (administratorer har det alltid).
--- * invoices: én rad per faktura som sendes til PowerOffice (samlefaktura eller enkeltfaktura).
+-- * invoices: én rad per faktura som sendes til Unimicro (samlefaktura eller enkeltfaktura).
 -- * orders.invoice_id: hvilken faktura ordren ligger på. En ordre kan bare ligge på én faktura.
--- Selve kallet til PowerOffice gjøres av Cloudflare Workeren (worker/index.js) med brukerens innlogging,
+-- Selve kallet til Unimicro gjøres av Cloudflare Workeren (worker/index.js) med brukerens innlogging,
 -- så funksjonene under sjekker tilgangen selv. Trygt å kjøre flere ganger.
 
 alter table public.profiles add column if not exists can_invoice boolean not null default false;
@@ -22,16 +22,27 @@ create table if not exists public.invoices (
   customer_no text not null default '',
   customer_name text not null default '',
   amount numeric(12, 2) not null default 0,
-  -- pending: under sending til PowerOffice; created: ligger som ordre/fakturakladd i PowerOffice;
-  -- sent: sendt til kunden fra PowerOffice; failed: PowerOffice avviste (ordrene er frigitt igjen)
-  status text not null default 'pending' check (status in ('pending', 'created', 'sent', 'failed')),
-  poweroffice_id text,
-  poweroffice_order_no text,
+  -- pending: under sending til Unimicro; created: fakturakladd i Unimicro; invoiced: fakturert i Unimicro, ikke sendt;
+  -- sent: sendt til kunden; failed: Unimicro avviste (ordrene er frigitt igjen)
+  status text not null default 'pending',
+  accounting_id text,
+  invoice_no text,
   error text not null default '',
   created_by uuid references public.profiles (id) on delete set null default auth.uid(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Første versjon av denne filen (PowerOffice) brukte andre kolonnenavn: gi dem nye navn hvis de finnes.
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'invoices' and column_name = 'poweroffice_id') then
+    alter table public.invoices rename column poweroffice_id to accounting_id;
+  end if;
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'invoices' and column_name = 'poweroffice_order_no') then
+    alter table public.invoices rename column poweroffice_order_no to invoice_no;
+  end if;
+end $$;
+alter table public.invoices drop constraint if exists invoices_status_check;
+alter table public.invoices add constraint invoices_status_check check (status in ('pending', 'created', 'invoiced', 'sent', 'failed'));
 create index if not exists invoices_created_idx on public.invoices (created_at desc);
 
 alter table public.orders add column if not exists invoice_id uuid references public.invoices (id) on delete set null;
@@ -53,7 +64,7 @@ language sql stable as $$
 $$;
 
 -- Reserverer ordrene og lager fakturaradene. p_kind = 'combined' gir én faktura per kunde,
--- 'single' gir én faktura per ordre. Returnerer fakturaene med linjene Workeren sender til PowerOffice.
+-- 'single' gir én faktura per ordre. Returnerer fakturaene med linjene Workeren sender til Unimicro.
 create or replace function public.start_invoicing(p_order_ids uuid[], p_kind text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -76,7 +87,7 @@ begin
         when o.status = 'cancelled' then 'er kansellert'
         when coalesce(o.price_customer, 0) = 0 then 'mangler pris til kunde'
         when c.id is null then 'mangler fakturakunde i kontaktboken'
-        when trim(c.customer_no) !~ '^[0-9]+$' then c.company || ' mangler kundenummer'
+        when trim(c.customer_no) !~ '^[0-9]+$' and trim(c.org_no) = '' then c.company || ' mangler kundenummer og org.nr.'
       end as r
     from public.orders o
     left join public.contacts c on c.id = public.order_customer_id(o)
@@ -88,14 +99,14 @@ begin
   end if;
 
   for grp in
-    select c.id as contact_id, c.customer_no, c.company,
+    select c.id as contact_id, c.customer_no, c.org_no, c.company,
            case when p_kind = 'single' then o.id end as single_id,
            array_agg(o.id order by coalesce(o.pickup_date, o.created_at::date), o.order_no) as ids,
            sum(o.price_customer) as amount
     from public.orders o
     join public.contacts c on c.id = public.order_customer_id(o)
     where o.id = any(p_order_ids)
-    group by c.id, c.customer_no, c.company, case when p_kind = 'single' then o.id end
+    group by c.id, c.customer_no, c.org_no, c.company, case when p_kind = 'single' then o.id end
     order by c.company
   loop
     insert into public.invoices (kind, customer_contact_id, customer_no, customer_name, amount)
@@ -103,7 +114,7 @@ begin
     returning * into inv;
     update public.orders set invoice_id = inv.id where id = any(grp.ids);
     result := result || jsonb_build_object(
-      'id', inv.id, 'customer_no', inv.customer_no, 'customer_name', inv.customer_name, 'amount', inv.amount,
+      'id', inv.id, 'customer_no', inv.customer_no, 'customer_name', inv.customer_name, 'org_no', trim(grp.org_no), 'amount', inv.amount,
       'orders', (
         select jsonb_agg(jsonb_build_object(
           'id', o.id, 'order_no', o.order_no, 'pickup_date', o.pickup_date, 'delivery_date', o.delivery_date,
@@ -117,18 +128,20 @@ begin
   return result;
 end $$;
 
--- PowerOffice tok imot fakturaen: marker ordrene som fakturert.
-create or replace function public.finish_invoicing(p_invoice_id uuid, p_poweroffice_id text, p_order_no text, p_sent boolean)
+-- Unimicro tok imot fakturaen: marker ordrene som fakturert. p_status: created, invoiced eller sent.
+drop function if exists public.finish_invoicing(uuid, text, text, boolean);
+create or replace function public.finish_invoicing(p_invoice_id uuid, p_accounting_id text, p_invoice_no text, p_status text, p_note text default '')
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.can_invoice() then raise exception 'Du har ikke faktureringstilgang'; end if;
-  update public.invoices set status = case when p_sent then 'sent' else 'created' end,
-    poweroffice_id = p_poweroffice_id, poweroffice_order_no = p_order_no, error = ''
+  if p_status not in ('created', 'invoiced', 'sent') then raise exception 'Ukjent status'; end if;
+  update public.invoices set status = p_status,
+    accounting_id = p_accounting_id, invoice_no = p_invoice_no, error = coalesce(p_note, '')
   where id = p_invoice_id;
   update public.orders set status = 'invoiced', invoiced_at = now() where invoice_id = p_invoice_id;
 end $$;
 
--- PowerOffice avviste fakturaen: frigi ordrene så de kan faktureres på nytt.
+-- Unimicro avviste fakturaen: frigi ordrene så de kan faktureres på nytt.
 create or replace function public.fail_invoicing(p_invoice_id uuid, p_error text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -138,9 +151,9 @@ begin
 end $$;
 
 revoke execute on function public.start_invoicing(uuid[], text) from anon, public;
-revoke execute on function public.finish_invoicing(uuid, text, text, boolean) from anon, public;
+revoke execute on function public.finish_invoicing(uuid, text, text, text, text) from anon, public;
 revoke execute on function public.fail_invoicing(uuid, text) from anon, public;
 grant execute on function public.can_invoice() to authenticated;
 grant execute on function public.start_invoicing(uuid[], text) to authenticated;
-grant execute on function public.finish_invoicing(uuid, text, text, boolean) to authenticated;
+grant execute on function public.finish_invoicing(uuid, text, text, text, text) to authenticated;
 grant execute on function public.fail_invoicing(uuid, text) to authenticated;

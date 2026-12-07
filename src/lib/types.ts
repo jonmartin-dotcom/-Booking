@@ -33,5 +33,5 @@ export type Profile = { id: string; full_name: string; email: string; role: 'adm
 
 export type Invoice = {
   id: string; kind: 'combined' | 'single'; customer_contact_id: string | null; customer_no: string; customer_name: string
-  amount: number; status: 'pending' | 'created' | 'sent' | 'failed'; poweroffice_order_no: string | null; error: string; created_at: string
+  amount: number; status: 'pending' | 'created' | 'invoiced' | 'sent' | 'failed'; invoice_no: string | null; error: string; created_at: string
 }

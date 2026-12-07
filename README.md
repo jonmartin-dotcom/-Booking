@@ -7,7 +7,7 @@ Bookingsystem for transportoppdrag. Megleren booker ordrer med avsender, mottake
 - **Planlegging:** ukeplan med hentinger og leveringer. Dra kort mellom dager og sett lovet leveringsdato på kortet.
 - **Kontakter:** firmaer med org.nr., kundenummer og fakturainformasjon.
 - **Transportører:** sjåfører og transportfirmaer.
-- **Fakturering** (administrator og bookere med faktureringstilgang): velg kunde, huk av ufakturerte ordrer og lag samlefaktura eller enkeltfakturaer i PowerOffice Go.
+- **Fakturering** (administrator og bookere med faktureringstilgang): velg kunde, huk av ufakturerte ordrer og lag samlefaktura eller enkeltfakturaer i Unimicro.
 - **Brukere** (kun administrator): gi nye brukere tilgang og faktureringstilgang.
 
 Teknikk: React + Vite (statisk nettside), Supabase (Postgres, innlogging og fillagring). Nettsiden ligger gratis på Cloudflare Workers.
@@ -52,28 +52,35 @@ Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 
 I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
 
-## Fakturering i PowerOffice Go
+## Fakturering i Unimicro
 
-Fakturaene lages i PowerOffice Go for Spring Nova Logistikk AS. Hver ordre blir én fakturalinje med ordrenummer, dato, fra/til, kolli og vekt. Kunden er den som står under «Faktureres til» på ordren, og den må ha **kundenummer** i kontaktboken (samme nummer som i PowerOffice).
+Fakturaene lages i Unimicro for Spring Nova Logistikk AS, på avdelingen **Transport**. Hver ordre blir én fakturalinje med ordrenummer, dato, fra/til, kolli og vekt. Kunden er den som står under «Faktureres til» på ordren. Kunden finnes i Unimicro på **kundenummer**, eller på **org.nr.** hvis kundenummeret ikke finnes der.
 
-Fakturaen lages i PowerOffice og sendes til kunden med en gang (EHF, eFaktura eller PDF på e-post, PowerOffice velger selv). Ordrene i bookingsystemet merkes som Fakturert. Hvis PowerOffice ikke lar integrasjonen sende, blir fakturaen liggende som ordre i PowerOffice (Fakturering → Ordre), og siden sier fra.
+Fakturaen bokføres og sendes til kunden med en gang, etter kundens utsendelsesplan i Unimicro (EHF, eFaktura eller e-post). Ordrene i bookingsystemet merkes som Fakturert. Går utsendingen ikke gjennom, ligger fakturaen i Unimicro og siden sier fra.
 
 ### Oppsett
 
-1. **Database:** kjør [`supabase/migrations/20261207030000_invoicing.sql`](supabase/migrations/20261207030000_invoicing.sql) i Supabase SQL Editor.
+1. **Database:** kjør [`supabase/migrations/20261207030000_invoicing.sql`](supabase/migrations/20261207030000_invoicing.sql) i Supabase SQL Editor (også hvis du kjørte en tidligere versjon av filen).
 2. **Tilgang:** under **Brukere** huker du av «Kan fakturere» for bookere som skal fakturere. Administratorer kan alltid.
-3. **Vare for frakt:** lag (eller finn) en vare i PowerOffice for frakt med riktig salgskonto og MVA. Noter varenummeret.
-4. **API-nøkler fra PowerOffice:** registrer en intern integrasjon på [developer.poweroffice.net](https://developer.poweroffice.net) (eller send e-post til go-api@poweroffice.no). Du får en *application key* på e-post og finner *subscription key* under Profile i Developer Portal. I PowerOffice Go: **Innstillinger → Integrasjoner/Extensions → Legg til → Custom extension**, lim inn application key og kopier *client key* som vises (den vises bare én gang).
-5. **Cloudflare:** åpne Workeren **booking → Settings → Variables and secrets** og legg inn (type *Secret* for nøklene):
-   - `POWEROFFICE_APPLICATION_KEY`
-   - `POWEROFFICE_CLIENT_KEY`
-   - `POWEROFFICE_SUBSCRIPTION_KEY`
-   - `POWEROFFICE_PRODUCT_CODE` = varenummeret fra steg 3
-   - Valgfritt: `POWEROFFICE_DEPARTMENT_CODE` hvis fakturaene skal føres på en annen avdeling enn **3 Transport** (som er standard).
-   - `POWEROFFICE_ENV` = `production` (uten denne går alt til PowerOffice sitt demo-miljø)
-   - Valgfritt: `POWEROFFICE_SEND` = `draft` hvis fakturaene heller skal ses over og sendes fra PowerOffice.
+3. **I Unimicro:** lag et produkt for frakt med riktig salgskonto og MVA, og en avdeling som heter **Transport**. Noter produktnummeret.
+4. **Utviklerkonto:** registrer deg på [developer.unimicro.no](https://developer.unimicro.no) (logg inn med GitHub). Du får et testselskap med en gang.
+5. **Sertifikat:** åpne Terminal på Mac og kjør (lager to filer i mappen du står i):
 
-   Automatisk utsending krever en egen tilgang som PowerOffice må slå på for integrasjonen. Be om den når du registrerer integrasjonen ("createAndSendInvoice").
+   ```bash
+   openssl req -x509 -newkey rsa:2048 -nodes -keyout unimicro-privat.pem -out unimicro-sertifikat.crt -days 1825 -subj "/CN=Spring Nova booking"
+   ```
+
+   `unimicro-sertifikat.crt` lastes opp til Unimicro. `unimicro-privat.pem` er hemmelig og skal bare inn i Cloudflare.
+6. **Serverklient:** i Developer Portal åpner du applikasjonen → **Settings**. Velg kategori, huk av **AppFramework** under Access level og lagre. Under **Authentication** lager du en klient av typen **Server** og laster opp `unimicro-sertifikat.crt`. Kopier **Client ID**.
+7. **Tilgang til selskapet:** gi applikasjonen tilgang til Spring Nova Logistikk AS i Unimicro, og finn selskapets **CompanyKey** (Unimicro sin integrasjonsstøtte hjelper med dette for produksjon).
+8. **Cloudflare:** åpne Workeren **booking → Settings → Variables and secrets** og legg inn:
+   - `UNIMICRO_CLIENT_ID`
+   - `UNIMICRO_PRIVATE_KEY` (type *Secret*): hele innholdet i `unimicro-privat.pem`
+   - `UNIMICRO_COMPANY_KEY`
+   - `UNIMICRO_PRODUCT` = produktnummeret fra steg 3
+   - `UNIMICRO_ENV` = `production` (uten denne går alt til Unimicro sitt testmiljø)
+   - Valgfritt: `UNIMICRO_DEPARTMENT` hvis avdelingen heter noe annet enn Transport (navn eller nummer).
+   - Valgfritt: `UNIMICRO_SEND` = `invoice` (bokfør, men ikke send) eller `draft` (bare kladd).
 
 Nøklene ligger bare i Cloudflare og brukes av serveren. De sendes aldri til nettleseren og skal ikke inn i GitHub.
 
