@@ -16,6 +16,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined)
   const [recovery, setRecovery] = useState(false)
+  const [profileError, setProfileError] = useState('')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -26,7 +27,10 @@ export default function App() {
   useEffect(() => {
     if (!session) { setProfile(session === null ? null : undefined); return }
     supabase.from('profiles').select('*').eq('id', session.user.id).single()
-      .then(({ data }) => setProfile((data as Profile) ?? null))
+      .then(({ data, error }) => {
+        setProfileError(error && error.code !== 'PGRST116' ? `${error.message}${error.code ? ` (${error.code})` : ''}` : '')
+        setProfile((data as Profile) ?? null)
+      })
   }, [session])
 
   if (!configured) return <Center><h2>Mangler oppsett</h2><p>Sett VITE_SUPABASE_URL og VITE_SUPABASE_ANON_KEY (se README).</p></Center>
@@ -34,6 +38,16 @@ export default function App() {
   if (!session) return <Login />
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />
   if (profile === undefined) return <div className="spin">Laster…</div>
+  if (profileError) {
+    return (
+      <Center>
+        <h2>Kunne ikke hente brukerprofilen</h2>
+        <p>Databasen svarte: {profileError}</p>
+        <p>Kjør SQL-filene i supabase/migrations i Supabase (se README).</p>
+        <button type="button" onClick={() => supabase.auth.signOut()}>Logg ut</button>
+      </Center>
+    )
+  }
   if (!profile || profile.role === 'pending' || profile.role === 'driver') {
     return (
       <Center>
