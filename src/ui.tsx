@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 export function Field({ id, label, required, span = 6, children }: { id: string; label: string; required?: boolean; span?: number; children: ReactNode }) {
   return (
@@ -17,13 +18,15 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
     return () => document.removeEventListener('keydown', k)
   }, [open, onClose])
   if (!open) return null
-  return (
+  // Rendered at <body> level so a dialog's form is never nested inside a page form
+  return createPortal(
     <div className="dlg on" role="dialog" aria-modal="true" aria-label={title} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="sheet">
         <h2>{title}</h2>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
