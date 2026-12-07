@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/ui.tsx","./src/lib/data.tsx","./src/lib/format.ts","./src/lib/supabase.ts","./src/lib/types.ts","./src/pages/Carriers.tsx","./src/pages/Contacts.tsx","./src/pages/Login.tsx","./src/pages/OrderForm.tsx","./src/pages/Orders.tsx","./src/pages/Planning.tsx","./src/pages/Users.tsx","./vite.config.ts"],"version":"5.9.3"}
