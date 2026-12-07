@@ -1,0 +1,60 @@
+import type { Colli, Party, Status } from './types'
+
+export const STATUSES: { id: Status; label: string }[] = [
+  { id: 'booked', label: 'Booket' },
+  { id: 'assigned', label: 'Tildelt' },
+  { id: 'picked_up', label: 'Hentet' },
+  { id: 'delivered', label: 'Levert' },
+  { id: 'invoiced', label: 'Fakturert' },
+  { id: 'cancelled', label: 'Kansellert' },
+]
+export const statusLabel = (s: Status) => STATUSES.find(x => x.id === s)?.label ?? s
+
+export const PARTY_FIELDS: { key: keyof Party; label: string; required?: boolean; span: number; type?: string }[] = [
+  { key: 'company', label: 'Firmanavn', required: true, span: 6 },
+  { key: 'address', label: 'Adresse', required: true, span: 6 },
+  { key: 'zip', label: 'Postnummer', required: true, span: 2 },
+  { key: 'city', label: 'Sted', required: true, span: 4 },
+  { key: 'country', label: 'Land', required: true, span: 3 },
+  { key: 'reference', label: 'Referanse', span: 3 },
+  { key: 'contact_person', label: 'Kontaktperson', span: 6 },
+  { key: 'phone', label: 'Telefon', span: 3, type: 'tel' },
+  { key: 'email', label: 'E-post', span: 3, type: 'email' },
+]
+
+export const emptyParty = (): Party => ({
+  company: '', address: '', zip: '', city: '', country: 'Norge', contact_person: '', phone: '', email: '', reference: '',
+})
+export const pickParty = (p: Partial<Party> | null | undefined): Party => {
+  const e = emptyParty()
+  for (const f of PARTY_FIELDS) e[f.key] = String(p?.[f.key] ?? e[f.key] ?? '')
+  return e
+}
+
+export const nok = (n: number | null | undefined) =>
+  new Intl.NumberFormat('nb-NO', { style: 'currency', currency: 'NOK', maximumFractionDigits: 0 }).format(n || 0)
+export const num = (n: number, d = 0) => new Intl.NumberFormat('nb-NO', { maximumFractionDigits: d }).format(n || 0)
+
+export const totals = (list: Colli[] = []) =>
+  list.reduce((a, c) => {
+    const q = Number(c.qty) || 0
+    a.n += q; a.v += q * (Number(c.volume_m3) || 0); a.w += q * (Number(c.weight_kg) || 0)
+    return a
+  }, { n: 0, v: 0, w: 0 })
+
+export const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const monday = (d: Date) => {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7))
+  return x
+}
+const dayFmt = new Intl.DateTimeFormat('nb-NO', { weekday: 'short', day: 'numeric', month: 'short' })
+export const fmtDay = (s: string | null | undefined) => (s ? dayFmt.format(new Date(s + 'T12:00')) : '')
+export const isoWeek = (d: Date) => {
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 3 - ((d.getDay() + 6) % 7))
+  const y = new Date(t.getFullYear(), 0, 4)
+  return 1 + Math.round(((t.getTime() - y.getTime()) / 864e5 - 3 + ((y.getDay() + 6) % 7)) / 7)
+}
+export const fileSize = (b: number) => (b > 1048576 ? num(b / 1048576, 1) + ' MB' : num(Math.max(1, b / 1024)) + ' KB')
+export const errText = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e))

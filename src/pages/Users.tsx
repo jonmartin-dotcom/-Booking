@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { useData } from '../lib/data'
+import { errText } from '../lib/format'
+import type { Profile } from '../lib/types'
+
+const ROLES: { id: Profile['role']; label: string }[] = [
+  { id: 'pending', label: 'Venter (ingen tilgang)' },
+  { id: 'broker', label: 'Booker' },
+  { id: 'admin', label: 'Administrator' },
+  { id: 'driver', label: 'Sjåfør (kommende app)' },
+]
+
+export default function Users() {
+  const { profile: me, carriers } = useData()
+  const [users, setUsers] = useState<Profile[]>([])
+  const [msg, setMsg] = useState('')
+  const load = () => supabase.from('profiles').select('*').order('created_at').then(({ data, error }) => { if (error) setMsg(errText(error)); else setUsers(data as Profile[]) })
+  useEffect(() => { load() }, [])
+
+  async function set(id: string, d: Partial<Profile>) {
+    const { error } = await supabase.from('profiles').update(d).eq('id', id)
+    setMsg(error ? 'Kunne ikke lagre: ' + errText(error) : 'Lagret.')
+    load()
+  }
+
+  return (
+    <div className="sheet">
+      <h2>Brukere</h2>
+      <p className="note">Nye brukere oppretter konto på innloggingssiden og får tilgang når du gir dem en rolle her.</p>
+      <div className="scroll">
+        <table className="stack">
+          <thead><tr><th>Navn</th><th>Rolle</th><th>Transportør (for sjåfører)</th></tr></thead>
+          <tbody>
+            {users.map(u => (
+              <tr key={u.id} style={{ cursor: 'default' }}>
+                <td data-l="Navn"><strong>{u.full_name || '–'}</strong><small>{u.email}{u.id === me.id ? ' (deg)' : ''}</small></td>
+                <td data-l="Rolle">
+                  <select aria-label={'Rolle for ' + u.full_name} value={u.role} disabled={u.id === me.id} onChange={e => set(u.id, { role: e.target.value as Profile['role'] })}>
+                    {ROLES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+                  </select>
+                </td>
+                <td data-l="Transportør">
+                  {u.role === 'driver' && (
+                    <select aria-label="Transportør" value={u.carrier_id ?? ''} onChange={e => set(u.id, { carrier_id: e.target.value || null })}>
+                      <option value="">Velg…</option>
+                      {carriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="msg">{msg}</p>
+    </div>
+  )
+}
