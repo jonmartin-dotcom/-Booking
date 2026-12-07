@@ -25,7 +25,7 @@ export type Order = {
   sender_contact_id: string | null; receiver_contact_id: string | null; bill_to: 'sender' | 'receiver'
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
   carrier_id: string | null; price_customer: number | null; price_carrier: number | null; notes: string
-  invoice_id?: string | null; invoiced_at?: string | null
+  invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean
   created_at: string; order_colli?: Colli[]
 }
 

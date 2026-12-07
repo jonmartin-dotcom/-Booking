@@ -23,6 +23,7 @@ export default function OrderForm() {
   const [save, setSave] = useState<Record<Side, boolean>>({ s: true, r: true })
   const [colli, setColli] = useState<Colli[]>([blankColli()])
   const [f, setF] = useState({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked' as Status, carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
+  const [vatFree, setVatFree] = useState(false)
   const [docs, setDocs] = useState<Doc[]>([])
   const [pending, setPending] = useState<File[]>([])
   const [bad, setBad] = useState<Set<string>>(new Set())
@@ -49,6 +50,7 @@ export default function OrderForm() {
       price_customer: o?.price_customer != null ? String(o.price_customer) : '', price_carrier: o?.price_carrier != null ? String(o.price_carrier) : '',
       notes: o?.notes ?? '',
     })
+    setVatFree(!!o?.vat_free)
     setPending([]); setBad(new Set()); setDocs([])
     if (o) supabase.from('order_documents').select('*').eq('order_id', o.id).order('created_at').then(({ data }) => setDocs((data as Doc[]) ?? []))
   }, [id, editing])
@@ -132,6 +134,10 @@ export default function OrderForm() {
       const { data, error } = await supabase.rpc('save_order', { p_order: payload, p_colli: colliRows })
       if (error) throw error
       const saved = data as Order
+      if (!!saved.vat_free !== vatFree) {
+        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree }).eq('id', saved.id)
+        if (vErr) throw vErr
+      }
       const failed = pending.length ? await uploadFiles(saved.id, pending) : []
       await refresh()
       const note = failed.length ? ` Disse filene ble ikke lastet opp: ${failed.join(', ')}.` : ''
@@ -153,7 +159,7 @@ export default function OrderForm() {
 
   function clearForm() {
     setParty({ s: emptyParty(), r: emptyParty() }); setPick({ s: '', r: '' }); setSave({ s: true, r: true })
-    setColli([blankColli()]); setPending([]); setBad(new Set())
+    setColli([blankColli()]); setPending([]); setBad(new Set()); setVatFree(false)
     setF({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked', carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
     setMsg({ t: 'Felt merket * må fylles ut.' })
   }
@@ -284,6 +290,7 @@ export default function OrderForm() {
             <input id="price_customer" type="number" min={0} step={1} inputMode="decimal" className={cls('price_customer')} value={f.price_customer} onChange={e => setFv('price_customer', e.target.value)} /></div>
           <div><label htmlFor="price_carrier">Avtalt pris til transportør (NOK eks. mva) <b>*</b></label>
             <input id="price_carrier" type="number" min={0} step={1} inputMode="decimal" className={cls('price_carrier')} value={f.price_carrier} onChange={e => setFv('price_carrier', e.target.value)} /></div>
+          <label className="chk"><input type="checkbox" checked={vatFree} onChange={e => setVatFree(e.target.checked)} /> Momsfri importfrakt</label>
           <div className={'margin' + (margin != null && margin < 0 ? ' neg' : '')}><label>Margin</label>
             <strong>{margin == null ? '–' : nok(margin) + (Number(f.price_customer) ? ` · ${num((margin / Number(f.price_customer)) * 100, 1)} %` : '')}</strong></div>
         </div>

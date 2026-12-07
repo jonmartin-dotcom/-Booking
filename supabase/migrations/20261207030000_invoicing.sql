@@ -51,6 +51,8 @@ create index if not exists invoices_created_idx on public.invoices (created_at d
 
 alter table public.orders add column if not exists invoice_id uuid references public.invoices (id) on delete set null;
 alter table public.orders add column if not exists invoiced_at timestamptz;
+-- Momsfri importfrakt: faktureres på eget produkt uten MVA
+alter table public.orders add column if not exists vat_free boolean not null default false;
 create index if not exists orders_invoice_idx on public.orders (invoice_id);
 
 drop trigger if exists invoices_touch on public.invoices;
@@ -76,7 +78,7 @@ language sql stable security definer set search_path = public as $$
     'orders', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', o.id, 'order_no', o.order_no, 'pickup_date', o.pickup_date, 'delivery_date', o.delivery_date,
-        'sender', o.sender, 'receiver', o.receiver, 'price', o.price_customer,
+        'sender', o.sender, 'receiver', o.receiver, 'price', o.price_customer, 'vat_free', o.vat_free,
         'colli', (select coalesce(sum(qty), 0) from public.order_colli where order_id = o.id),
         'weight', (select coalesce(sum(qty * weight_kg), 0) from public.order_colli where order_id = o.id)
       ) order by coalesce(o.pickup_date, o.created_at::date), o.order_no)

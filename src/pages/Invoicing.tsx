@@ -6,7 +6,7 @@ import { errText, fmtDate, nok, statusLabel } from '../lib/format'
 import type { Contact, Invoice, Order } from '../lib/types'
 import { Dialog, useConfirm } from '../ui'
 import { download } from '../lib/xlsx'
-import { DEFAULT_PRODUCT, powerOfficeFile, type FileSettings, type InvoicePayload } from '../lib/poweroffice-file'
+import { DEFAULT_PRODUCT, DEFAULT_VAT_FREE_PRODUCT, powerOfficeFile, type FileSettings, type InvoicePayload } from '../lib/poweroffice-file'
 
 type Config = { ready: boolean; missing: string[]; production: boolean; autoSend: boolean; mode: 'auto' | 'invoice' | 'draft' }
 type Result = { id: string; customer: string; amount: number; orders: string[]; ok: boolean; status?: 'exported' | 'created' | 'invoiced' | 'sent'; invoice_no?: string | null; error?: string; warning?: string }
@@ -206,7 +206,7 @@ export default function Invoicing() {
                       <td data-l="Fra">{o.sender?.company}<small>{o.sender?.zip} {o.sender?.city}</small></td>
                       <td data-l="Til">{o.receiver?.company}<small>{o.receiver?.zip} {o.receiver?.city}</small></td>
                       <td data-l="Status"><span className="pill">{statusLabel(o.status)}</span></td>
-                      <td data-l="Beløp" className="num">{nok(o.price_customer)}</td>
+                      <td data-l="Beløp" className="num">{nok(o.price_customer)}{o.vat_free && <small>Momsfri import</small>}</td>
                     </tr>
                   )
                 })}
@@ -267,13 +267,17 @@ export default function Invoicing() {
               <input id="po-product" placeholder={DEFAULT_PRODUCT} value={fileSettings.productCode} onChange={e => setFileSettings(f => ({ ...f, productCode: e.target.value }))} />
             </div>
             <div className="c3">
+              <label htmlFor="po-product-vf">Produkt for momsfri importfrakt</label>
+              <input id="po-product-vf" placeholder={DEFAULT_VAT_FREE_PRODUCT} value={fileSettings.vatFreeProductCode ?? ''} onChange={e => setFileSettings(f => ({ ...f, vatFreeProductCode: e.target.value }))} />
+            </div>
+            <div className="c3">
               <label htmlFor="po-dept">Avdelingskode</label>
               <input id="po-dept" value={fileSettings.departmentCode} onChange={e => setFileSettings(f => ({ ...f, departmentCode: e.target.value }))} />
             </div>
           </div>
         )}
         <p className="note" style={{ marginTop: 12 }}>
-          {fileMode ? 'Du får en fil (.xlsx) som importeres i PowerOffice Go. Hvert oppdrag får ordre, dato, kolli, vekt, avsender, mottaker og referanse. Produktet FRAKT opprettes i PowerOffice første gang hvis det ikke finnes.' : config?.mode === 'draft' ? 'Fakturaene legges som kladd i Unimicro, der du ser over og sender dem.' : config?.mode === 'invoice' ? 'Fakturaene bokføres i Unimicro, og du sender dem derfra.' : 'Fakturaene bokføres i Unimicro og sendes til kunden med en gang.'}
+          {fileMode ? 'Du får en fil (.xlsx) som importeres i PowerOffice Go. Hvert oppdrag får ordre, dato, kolli, vekt, avsender, mottaker og referanse. Produktene FRAKT og FRAKT-IMPORT (momsfri) opprettes i PowerOffice første gang hvis de ikke finnes.' : config?.mode === 'draft' ? 'Fakturaene legges som kladd i Unimicro, der du ser over og sender dem.' : config?.mode === 'invoice' ? 'Fakturaene bokføres i Unimicro, og du sender dem derfra.' : 'Fakturaene bokføres i Unimicro og sendes til kunden med en gang.'}
         </p>
         <div className="row"><button type="button" disabled={busy} onClick={() => setAsk(false)}>Avbryt</button></div>
       </Dialog>

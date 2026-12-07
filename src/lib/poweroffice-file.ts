@@ -3,20 +3,22 @@
 // med OrderNo, OrderDate, CustomerNo og DepartmentCode. Så kommer hvert oppdrag som en prislinje
 // (ordre, dato, kolli, vekt) fulgt av tekstlinjer med avsender, mottaker og referanse, slik
 // transportørenes egne fakturaer viser det. Tekstlinjer har ingen produktkode.
-// Produktet (standard FRAKT, tjeneste) opprettes av PowerOffice ved første import hvis det ikke finnes.
+// Produktene (FRAKT og FRAKT-IMPORT for momsfri importfrakt) opprettes av PowerOffice ved første import
+// hvis de ikke finnes. Salgskonto/MVA settes på produktene i PowerOffice.
 import type { Party } from './types'
 import { xlsx } from './xlsx'
 
 export type InvoiceOrder = {
   order_no: string; pickup_date: string | null; delivery_date: string | null
-  sender: Partial<Party>; receiver: Partial<Party>; price: number; colli: number; weight: number
+  sender: Partial<Party>; receiver: Partial<Party>; price: number; colli: number; weight: number; vat_free?: boolean
 }
 export type InvoicePayload = {
   id: string; kind: 'combined' | 'single'; doc_no: number; customer_no: string; customer_name: string; amount: number
   orders: InvoiceOrder[]
 }
-export type FileSettings = { productCode: string; departmentCode: string }
+export type FileSettings = { productCode: string; vatFreeProductCode?: string; departmentCode: string }
 export const DEFAULT_PRODUCT = 'FRAKT'
+export const DEFAULT_VAT_FREE_PRODUCT = 'FRAKT-IMPORT'
 
 const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
 
@@ -65,8 +67,8 @@ export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, tod
       const l = orderLines(o)
       rows.push(row({
         OrderNo: inv.doc_no,
-        ProductCode: s.productCode.trim() || DEFAULT_PRODUCT,
-        ProductName: 'Frakt',
+        ProductCode: o.vat_free ? (s.vatFreeProductCode?.trim() || DEFAULT_VAT_FREE_PRODUCT) : (s.productCode.trim() || DEFAULT_PRODUCT),
+        ProductName: o.vat_free ? 'Frakt import, momsfri' : 'Frakt',
         ProductType: 2,
         Description: l.price,
         Quantity: 1,

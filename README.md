@@ -57,7 +57,7 @@ I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom
 Så lenge Unimicro-nøklene ikke er lagt inn i Cloudflare, lager **Fakturer** en Excel-fil (.xlsx) i PowerOffice Go sitt importformat for ordre ([ordreimport](https://hjelpesenter.poweroffice.no/ordreimport-filoppsett)). Samlefaktura gir én ordre per kunde med én linje per oppdrag; enkeltfakturaer gir én ordre per oppdrag. Ordrene føres på avdelingskode **3** (Transport) og merkes som Fakturert i bookingsystemet når filen lages. Filen kan lastes ned igjen fra «Siste fakturaer».
 
 - Hvert oppdrag blir en prislinje («Ordre TO-1004 · 27.11.2026 · 3 kolli, 120 kg») med tekstlinjer for avsender, mottaker og referanse under, slik transportørenes egne fakturaer ser ut.
-- Prislinjene bruker produktet **FRAKT** (tjeneste). PowerOffice oppretter det ved første import hvis det ikke finnes. Sjekk salgskonto og MVA på produktet etterpå. Et annet produkt kan velges i dialogen.
+- Prislinjene bruker produktet **FRAKT** (tjeneste). Ordrer merket **Momsfri importfrakt** på ordreskjemaet bruker produktet **FRAKT-IMPORT**. PowerOffice oppretter produktene ved første import hvis de ikke finnes. Sett salgskonto og MVA på dem etterpå (FRAKT-IMPORT på en avgiftsfri salgskonto). Andre produktkoder kan velges i dialogen.
 - Kunden må ha **kundenummer** i kontaktboken (samme som i PowerOffice).
 - Import i PowerOffice Go: **Meny → Import → Standardimport → Velg fil → Last opp → Importer**. Fakturaene ligger da under **Fakturering → Ordre**, der du ser over og sender dem.
 
@@ -87,6 +87,7 @@ Fakturaen bokføres og sendes til kunden med en gang, etter kundens utsendelsesp
    - `UNIMICRO_PRIVATE_KEY` (type *Secret*): hele innholdet i `unimicro-privat.pem`
    - `UNIMICRO_COMPANY_KEY`
    - `UNIMICRO_PRODUCT` = produktnummeret fra steg 3
+   - `UNIMICRO_PRODUCT_VAT_FREE` = produktnummeret for momsfri importfrakt
    - `UNIMICRO_ENV` = `production` (uten denne går alt til Unimicro sitt testmiljø)
    - Valgfritt: `UNIMICRO_DEPARTMENT` hvis avdelingen heter noe annet enn Transport (navn eller nummer).
    - Valgfritt: `UNIMICRO_SEND` = `invoice` (bokfør, men ikke send) eller `draft` (bare kladd).

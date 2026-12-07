@@ -5,6 +5,7 @@
 //   UNIMICRO_PRIVATE_KEY    Privatnøkkelen til sertifikatet (PEM, "-----BEGIN PRIVATE KEY-----"). Type: Secret.
 //   UNIMICRO_COMPANY_KEY    CompanyKey for Spring Nova Logistikk AS i Unimicro
 //   UNIMICRO_PRODUCT        Produktnummeret for frakt i Unimicro. Produktet bestemmer salgskonto og MVA.
+//   UNIMICRO_PRODUCT_VAT_FREE  Produktnummeret for momsfri importfrakt (ordrer merket «Momsfri importfrakt»)
 //   UNIMICRO_DEPARTMENT     Avdelingen fakturaen føres på, nummer eller navn (standard: Transport). Tom = ingen.
 //   UNIMICRO_ENV            "test" eller "production" (standard: test)
 //   UNIMICRO_SEND           "auto" (standard): fakturer og send til kunden (EHF, eFaktura eller e-post etter
@@ -31,6 +32,7 @@ function settings(env) {
     certificate: (env.UNIMICRO_CERTIFICATE || '').trim(),
     companyKey: (env.UNIMICRO_COMPANY_KEY || '').trim(),
     product: (env.UNIMICRO_PRODUCT || '').trim(),
+    productVatFree: (env.UNIMICRO_PRODUCT_VAT_FREE || '').trim(),
     department: String(env.UNIMICRO_DEPARTMENT ?? 'Transport').trim(),
     mode: ['draft', 'invoice'].includes(mode) ? mode : 'auto',
   }
@@ -139,13 +141,18 @@ const first = async (s, path) => {
 async function lookups(s) {
   const product = await first(s, `biz/products?filter=PartName eq ${q(s.product)}&select=ID,PartName,Name,VatTypeID&top=1`)
   if (!product) throw new Error(`Fant ikke produktet "${s.product}" i Unimicro. Sjekk UNIMICRO_PRODUCT.`)
+  let productVatFree = null
+  if (s.productVatFree) {
+    productVatFree = await first(s, `biz/products?filter=PartName eq ${q(s.productVatFree)}&select=ID,PartName,Name,VatTypeID&top=1`)
+    if (!productVatFree) throw new Error(`Fant ikke produktet "${s.productVatFree}" i Unimicro. Sjekk UNIMICRO_PRODUCT_VAT_FREE.`)
+  }
   let department = null
   if (s.department) {
     const filter = /^\d+$/.test(s.department) ? `DepartmentNumber eq ${q(s.department)}` : `Name eq ${q(s.department)}`
     department = await first(s, `biz/departments?filter=${filter}&select=ID,Name,DepartmentNumber&top=1`)
     if (!department) throw new Error(`Fant ikke avdelingen "${s.department}" i Unimicro. Sjekk UNIMICRO_DEPARTMENT.`)
   }
-  return { product, department }
+  return { product, productVatFree, department }
 }
 
 async function findCustomer(s, inv) {
@@ -169,22 +176,26 @@ export function lineText(o) {
   return `${o.order_no}${when ? ' ' + when : ''}: ${place(o.sender)} → ${place(o.receiver)}${goods}${ref}`.slice(0, 250)
 }
 
-export function invoiceBody(inv, customer, { product, department }) {
+export function invoiceBody(inv, customer, { product, productVatFree, department }) {
   const dims = department ? { DepartmentID: department.ID } : undefined
   return {
     CustomerID: customer.ID,
     InvoiceDate: new Date().toISOString().slice(0, 10),
     YourReference: inv.orders.length === 1 ? inv.orders[0].order_no : undefined,
     DefaultDimensions: dims,
-    Items: inv.orders.map((o, i) => ({
-      ProductID: product.ID,
+    Items: inv.orders.map((o, i) => {
+      if (o.vat_free && !productVatFree) throw new Error(`${o.order_no} er momsfri importfrakt, men UNIMICRO_PRODUCT_VAT_FREE er ikke satt`)
+      const p = o.vat_free ? productVatFree : product
+      return {
+      ProductID: p.ID,
       ItemText: lineText(o),
       NumberOfItems: 1,
       PriceExVat: Number(o.price),
-      VatTypeID: product.VatTypeID ?? undefined,
+      VatTypeID: p.VatTypeID ?? undefined,
       Dimensions: dims ? { ...dims } : undefined,
       SortIndex: i,
-    })),
+      }
+    }),
   }
 }
 
