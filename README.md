@@ -69,6 +69,7 @@ Fakturaen lages i PowerOffice og sendes til kunden med en gang (EHF, eFaktura el
    - `POWEROFFICE_CLIENT_KEY`
    - `POWEROFFICE_SUBSCRIPTION_KEY`
    - `POWEROFFICE_PRODUCT_CODE` = varenummeret fra steg 3
+   - Valgfritt: `POWEROFFICE_DEPARTMENT_CODE` hvis fakturaene skal føres på en annen avdeling enn **3 Transport** (som er standard).
    - `POWEROFFICE_ENV` = `production` (uten denne går alt til PowerOffice sitt demo-miljø)
    - Valgfritt: `POWEROFFICE_SEND` = `draft` hvis fakturaene heller skal ses over og sendes fra PowerOffice.
 

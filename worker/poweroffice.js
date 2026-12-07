@@ -5,6 +5,7 @@
 //   POWEROFFICE_CLIENT_KEY        Client key (vises én gang når integrasjonen legges til i Go)
 //   POWEROFFICE_SUBSCRIPTION_KEY  Subscription key (Developer Portal → Profile)
 //   POWEROFFICE_PRODUCT_CODE      Varenummeret for frakt i Go. Varen bestemmer salgskonto og MVA.
+//   POWEROFFICE_DEPARTMENT_CODE   Avdelingen fakturaen føres på (standard: 3 = Transport). Tom verdi = ingen avdeling.
 //   POWEROFFICE_ENV               "demo" eller "production" (standard: demo)
 //   POWEROFFICE_SEND              "auto" (standard): fakturaen sendes til kunden med en gang (EHF, eFaktura eller e-post).
 //                                 Krever at PowerOffice har gitt integrasjonen tilgang til utsending.
@@ -28,6 +29,7 @@ function settings(env) {
     clientKey: (env.POWEROFFICE_CLIENT_KEY || '').trim(),
     subKey: (env.POWEROFFICE_SUBSCRIPTION_KEY || '').trim(),
     product: (env.POWEROFFICE_PRODUCT_CODE || '').trim(),
+    department: String(env.POWEROFFICE_DEPARTMENT_CODE ?? '3').trim(),
     autoSend: String(env.POWEROFFICE_SEND || 'auto').trim().toLowerCase() !== 'draft',
   }
   s.missing = [
@@ -122,9 +124,11 @@ export function salesOrder(inv, s) {
     customerNo: Number(inv.customer_no),
     externalImportReference: `booking-${inv.id}`,
     salesOrderDate: today,
+    departmentCode: s.department || undefined,
     customerReference: inv.orders.length === 1 ? inv.orders[0].order_no : undefined,
     salesOrderLines: inv.orders.map((o, i) => ({
       productCode: s.product,
+      departmentCode: s.department || undefined,
       description: lineText(o),
       quantity: 1,
       productUnitPrice: Number(o.price),
