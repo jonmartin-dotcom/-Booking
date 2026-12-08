@@ -60,7 +60,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
 tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f3f9fd,#152a47)}
 td small{display:block;color:var(--mute)}
 .pill{display:inline-block;font-size:13px;padding:2px 10px;border-radius:20px;background:light-dark(#e3f2fb,#173a5a);white-space:nowrap}
-.pill.Delivered,.pill.Invoiced{background:light-dark(#e2f4ea,#173f2a)}.pill.Cancelled{background:light-dark(#fde7e7,#4a1f1f)}
+.pill.delivered,.pill.invoiced{background:light-dark(#e2f4ea,#173f2a)}.pill.cancelled{background:light-dark(#fde7e7,#4a1f1f)}.pill.ready_to_invoice{background:light-dark(#fff1e3,#4a3014)}
 .empty{padding:28px;text-align:center;color:var(--mute)}
 .note{font-size:13px;color:var(--mute);margin:0 0 10px}
 .dlg{position:fixed;inset:0;background:rgba(11,23,38,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}

@@ -5,6 +5,7 @@ export const STATUSES: { id: Status; label: string }[] = [
   { id: 'assigned', label: 'Tildelt' },
   { id: 'picked_up', label: 'Hentet' },
   { id: 'delivered', label: 'Levert' },
+  { id: 'ready_to_invoice', label: 'Klar til fakturering' },
   { id: 'invoiced', label: 'Fakturert' },
   { id: 'cancelled', label: 'Kansellert' },
 ]

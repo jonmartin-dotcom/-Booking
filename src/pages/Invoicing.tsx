@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
-import { errText, fmtDate, nok, statusLabel } from '../lib/format'
+import { STATUSES, errText, fmtDate, nok, statusLabel } from '../lib/format'
 import type { Contact, Invoice, Order } from '../lib/types'
 import { Dialog, useConfirm } from '../ui'
 import { download } from '../lib/xlsx'
@@ -27,6 +27,7 @@ export default function Invoicing() {
   const { orders, contacts, loading, refresh } = useData()
   const confirm = useConfirm()
   const [customer, setCustomer] = useState('')
+  const [status, setStatus] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [ask, setAsk] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -63,8 +64,8 @@ export default function Invoicing() {
 
   const list = useMemo(() => {
     const g = customer === '*' ? groups : groups.filter(x => x.id === customer)
-    return g.flatMap(x => x.orders).sort((a, b) => (a.pickup_date || a.created_at).localeCompare(b.pickup_date || b.created_at))
-  }, [groups, customer])
+    return g.flatMap(x => x.orders).filter(o => !status || o.status === status).sort((a, b) => (a.pickup_date || a.created_at).localeCompare(b.pickup_date || b.created_at))
+  }, [groups, customer, status])
 
   // Why an order cannot be invoiced yet (empty when it can)
   const problem = (o: Order) => {
@@ -174,6 +175,13 @@ export default function Invoicing() {
               ))}
             </select>
           </div>
+          <div>
+            <label htmlFor="inv-status">Status</label>
+            <select id="inv-status" value={status} onChange={e => { setStatus(e.target.value); setSel(new Set()) }}>
+              <option value="">Alle ufakturerte</option>
+              {STATUSES.filter(x => x.id !== 'invoiced' && x.id !== 'cancelled').map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
+          </div>
         </div>
 
         {customer !== '' && (
@@ -205,7 +213,7 @@ export default function Invoicing() {
                       <td data-l="Kunde">{contactById.get(billTo(o))?.company ?? '–'}<small>Kundenr. {contactById.get(billTo(o))?.customer_no || '–'}</small></td>
                       <td data-l="Fra">{o.sender?.company}<small>{o.sender?.zip} {o.sender?.city}</small></td>
                       <td data-l="Til">{o.receiver?.company}<small>{o.receiver?.zip} {o.receiver?.city}</small></td>
-                      <td data-l="Status"><span className="pill">{statusLabel(o.status)}</span></td>
+                      <td data-l="Status"><span className={'pill ' + o.status}>{statusLabel(o.status)}</span></td>
                       <td data-l="Beløp" className="num">{nok(o.price_customer)}{o.vat_free && <small>Momsfri import</small>}</td>
                     </tr>
                   )

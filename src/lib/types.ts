@@ -18,7 +18,7 @@ export type Doc = {
   id: string; order_id: string; name: string; storage_path: string; size_bytes: number; content_type: string; created_at: string
 }
 
-export type Status = 'booked' | 'assigned' | 'picked_up' | 'delivered' | 'invoiced' | 'cancelled'
+export type Status = 'booked' | 'assigned' | 'picked_up' | 'delivered' | 'ready_to_invoice' | 'invoiced' | 'cancelled'
 
 export type Order = {
   id: string; order_no: string; status: Status; sender: Party; receiver: Party
