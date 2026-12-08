@@ -6,7 +6,7 @@ import { errText, fmtDay, iso, isoWeek, monday, num, totals } from '../lib/forma
 import type { Order } from '../lib/types'
 
 type Kind = 'P' | 'D'
-const done = (o: Order) => o.status === 'delivered' || o.status === 'invoiced'
+const done = (o: Order) => o.status === 'delivered' || o.status === 'ready_to_invoice' || o.status === 'invoiced'
 
 export default function Planning() {
   const { orders, carriers, refresh } = useData()
