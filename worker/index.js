@@ -1,5 +1,7 @@
-// Cloudflare Worker: serves the built site from ./dist and exposes the
-// Supabase settings (runtime variables) to the browser at /env.js.
+// Cloudflare Worker: serves the built site from ./dist, exposes the Supabase settings
+// (runtime variables) to the browser at /env.js, and sends invoices to Unimicro at /api/invoice.
+import { invoice, invoiceConfig } from './unimicro.js'
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -12,6 +14,9 @@ export default {
         headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store' },
       })
     }
+    if (url.pathname === '/api/invoice' && request.method === 'POST') return invoice(request, env)
+    if (url.pathname === '/api/invoice/config' && request.method === 'GET') return invoiceConfig(request, env)
+    if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 })
     return env.ASSETS.fetch(request)
   },
 }

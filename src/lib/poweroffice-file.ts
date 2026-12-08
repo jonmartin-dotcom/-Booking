@@ -1,0 +1,84 @@
+// Importfil for PowerOffice Go (Standardimport → ordreimport), .xlsx.
+// Format: cellen A1 er "[Orders]", rad 2 er kolonnenavnene. For hver faktura kommer først en hoderad
+// med OrderNo, OrderDate, CustomerNo og DepartmentCode. Så kommer hvert oppdrag som en prislinje
+// (ordre, dato, kolli, vekt) fulgt av tekstlinjer med avsender, mottaker og referanse, slik
+// transportørenes egne fakturaer viser det. Tekstlinjer har ingen produktkode.
+// Produktene (FRAKT og FRAKT-IMPORT for momsfri importfrakt) opprettes av PowerOffice ved første import
+// hvis de ikke finnes. Salgskonto/MVA settes på produktene i PowerOffice.
+import type { Party } from './types'
+import { xlsx } from './xlsx'
+
+export type InvoiceOrder = {
+  order_no: string; pickup_date: string | null; delivery_date: string | null
+  sender: Partial<Party>; receiver: Partial<Party>; price: number; colli: number; weight: number; vat_free?: boolean
+}
+export type InvoicePayload = {
+  id: string; kind: 'combined' | 'single'; doc_no: number; customer_no: string; customer_name: string; amount: number
+  orders: InvoiceOrder[]
+}
+export type FileSettings = { productCode: string; vatFreeProductCode?: string; departmentCode: string }
+export const DEFAULT_PRODUCT = 'FRAKT'
+export const DEFAULT_VAT_FREE_PRODUCT = 'FRAKT-IMPORT'
+
+const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
+
+const ddmmyyyy = (d: Date) => `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`
+const date = (d: string | null) => (d ? d.split('-').reverse().join('.') : '')
+const place = (p: Partial<Party>) => [p?.company, [p?.zip, p?.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+const n = (v: number) => new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 1 }).format(Number(v) || 0)
+
+// One line per order, e.g. "TO-1004 03.12.2026: Firma AS, Oslo → Kunde AS, Bergen (3 kolli, 120 kg)"
+export function lineText(o: InvoiceOrder) {
+  const when = date(o.pickup_date || o.delivery_date)
+  const goods = Number(o.colli) ? ` (${n(o.colli)} kolli${Number(o.weight) ? ', ' + n(o.weight) + ' kg' : ''})` : ''
+  const refs = [o.sender?.reference, o.receiver?.reference].filter(Boolean)
+  const ref = refs.length ? `. Ref: ${refs.join(' / ')}` : ''
+  return `${o.order_no}${when ? ' ' + when : ''}: ${place(o.sender)} → ${place(o.receiver)}${goods}${ref}`.slice(0, 250)
+}
+
+// Prislinje og tekstlinjer for ett oppdrag
+export function orderLines(o: InvoiceOrder) {
+  const when = date(o.pickup_date || o.delivery_date)
+  const goods = [Number(o.colli) ? `${n(o.colli)} kolli` : '', Number(o.weight) ? `${n(o.weight)} kg` : ''].filter(Boolean).join(', ')
+  const refs = [o.sender?.reference && `avs. ${o.sender.reference}`, o.receiver?.reference && `mott. ${o.receiver.reference}`].filter(Boolean)
+  return {
+    price: [`Ordre ${o.order_no}`, when, goods].filter(Boolean).join(' · ').slice(0, 250),
+    text: [
+      `Avsender: ${place(o.sender)}`,
+      `Mottaker: ${place(o.receiver)}`,
+      refs.length ? `Referanse: ${refs.join(', ')}` : '',
+    ].filter(Boolean).map(t => t.slice(0, 250)),
+  }
+}
+
+export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, today = new Date()) {
+  const rows: (string | number | null)[][] = [['[Orders]'], COLUMNS]
+  const row = (v: Record<string, string | number | null | undefined>) => COLUMNS.map(c => v[c] ?? null)
+  for (const inv of invoices) {
+    rows.push(row({
+      OrderNo: inv.doc_no,
+      OrderDate: ddmmyyyy(today),
+      CustomerNo: Number(inv.customer_no),
+      DepartmentCode: s.departmentCode || null,
+      Reference: inv.orders.length === 1 ? inv.orders[0].order_no : null,
+    }))
+    let sort = 0
+    for (const o of inv.orders) {
+      const l = orderLines(o)
+      rows.push(row({
+        OrderNo: inv.doc_no,
+        ProductCode: o.vat_free ? (s.vatFreeProductCode?.trim() || DEFAULT_VAT_FREE_PRODUCT) : (s.productCode.trim() || DEFAULT_PRODUCT),
+        ProductName: o.vat_free ? 'Frakt import, momsfri' : 'Frakt',
+        ProductType: 2,
+        Description: l.price,
+        Quantity: 1,
+        OrderLineUnitPrice: Number(o.price),
+        SortOrder: ++sort,
+      }))
+      for (const t of l.text) rows.push(row({ OrderNo: inv.doc_no, Description: t, SortOrder: ++sort }))
+    }
+  }
+  return rows
+}
+
+export const powerOfficeFile = (invoices: InvoicePayload[], s: FileSettings) => xlsx(powerOfficeRows(invoices, s), 'Orders')

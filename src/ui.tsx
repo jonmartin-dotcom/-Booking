@@ -32,16 +32,16 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
 
 // Promise-based confirm dialog
 export function useConfirm() {
-  const [state, setState] = useState<{ text: string; resolve: (v: boolean) => void } | null>(null)
+  const [state, setState] = useState<{ text: string; yes: string; resolve: (v: boolean) => void } | null>(null)
   const yes = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (state) yes.current?.focus() }, [state])
-  const ask = (text: string) => new Promise<boolean>(resolve => setState({ text, resolve }))
+  const ask = (text: string, yesLabel = 'Slett') => new Promise<boolean>(resolve => setState({ text, yes: yesLabel, resolve }))
   const done = (v: boolean) => { state?.resolve(v); setState(null) }
   const node = (
     <Dialog open={!!state} onClose={() => done(false)} title={state?.text ?? ''}>
       <div className="row">
         <button type="button" onClick={() => done(false)}>Avbryt</button>
-        <button type="button" className="pri" ref={yes} onClick={() => done(true)}>Slett</button>
+        <button type="button" className="pri" ref={yes} onClick={() => done(true)}>{state?.yes}</button>
       </div>
     </Dialog>
   )

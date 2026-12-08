@@ -7,7 +7,8 @@ Bookingsystem for transportoppdrag. Megleren booker ordrer med avsender, mottake
 - **Planlegging:** ukeplan med hentinger og leveringer. Dra kort mellom dager og sett lovet leveringsdato på kortet.
 - **Kontakter:** firmaer med org.nr., kundenummer og fakturainformasjon.
 - **Transportører:** sjåfører og transportfirmaer.
-- **Brukere** (kun administrator): gi nye brukere tilgang.
+- **Fakturering** (administrator og bookere med faktureringstilgang): velg kunde, huk av ufakturerte ordrer og lag samlefaktura eller enkeltfakturaer (importfil til PowerOffice nå, Unimicro senere).
+- **Brukere** (kun administrator): gi nye brukere tilgang og faktureringstilgang.
 
 Teknikk: React + Vite (statisk nettside), Supabase (Postgres, innlogging og fillagring). Nettsiden ligger gratis på Cloudflare Workers.
 
@@ -25,7 +26,7 @@ Supabase setter gratisprosjekter på pause etter 7 dager uten bruk. Et system so
 ### 1. Supabase (database)
 
 1. Lag en konto på [supabase.com](https://supabase.com) og klikk **New project**. Velg region **Europe (Stockholm eller Frankfurt)** og lagre databasepassordet.
-2. Åpne **SQL Editor**, lim inn hele innholdet i [`supabase/migrations/20261207000000_init.sql`](supabase/migrations/20261207000000_init.sql) og klikk **Run**. Kjør deretter de to andre filene i `supabase/migrations/` på samme måte, i rekkefølge: [`20261207010000_backfill_profiles.sql`](supabase/migrations/20261207010000_backfill_profiles.sql) gir tilgang til brukere som ble opprettet før databasen var satt opp, og [`20261207020000_grants.sql`](supabase/migrations/20261207020000_grants.sql) gir innloggede brukere tilgang til tabellene (nye Supabase-prosjekter gjør ikke dette automatisk).
+2. Åpne **SQL Editor**, lim inn hele innholdet i [`supabase/migrations/20261207000000_init.sql`](supabase/migrations/20261207000000_init.sql) og klikk **Run**. Kjør deretter de to andre filene i `supabase/migrations/` på samme måte, i rekkefølge: [`20261207010000_backfill_profiles.sql`](supabase/migrations/20261207010000_backfill_profiles.sql) gir tilgang til brukere som ble opprettet før databasen var satt opp, og [`20261207020000_grants.sql`](supabase/migrations/20261207020000_grants.sql) gir innloggede brukere tilgang til tabellene (nye Supabase-prosjekter gjør ikke dette automatisk). [`20261207030000_invoicing.sql`](supabase/migrations/20261207030000_invoicing.sql) legger til fakturering.
 3. Gå til **Authentication → URL Configuration** og sett **Site URL** til adressen nettsiden får i steg 2 (for eksempel `https://booking.ditt-navn.workers.dev`).
 4. Gå til **Project Settings → API** og kopier **Project URL** og **anon public key**.
 
@@ -50,6 +51,48 @@ Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 ### Eget domene
 
 I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
+
+## Fakturering: importfil til PowerOffice (frem til Unimicro er koblet til)
+
+Så lenge Unimicro-nøklene ikke er lagt inn i Cloudflare, lager **Fakturer** en Excel-fil (.xlsx) i PowerOffice Go sitt importformat for ordre ([ordreimport](https://hjelpesenter.poweroffice.no/ordreimport-filoppsett)). Samlefaktura gir én ordre per kunde med én linje per oppdrag; enkeltfakturaer gir én ordre per oppdrag. Ordrene føres på avdelingskode **3** (Transport) og merkes som Fakturert i bookingsystemet når filen lages. Filen kan lastes ned igjen fra «Siste fakturaer».
+
+- Hvert oppdrag blir en prislinje («Ordre TO-1004 · 27.11.2026 · 3 kolli, 120 kg») med tekstlinjer for avsender, mottaker og referanse under, slik transportørenes egne fakturaer ser ut.
+- Prislinjene bruker produktet **FRAKT** (tjeneste). Ordrer merket **Momsfri importfrakt** på ordreskjemaet bruker produktet **FRAKT-IMPORT**. PowerOffice oppretter produktene ved første import hvis de ikke finnes. Sett salgskonto og MVA på dem etterpå (FRAKT-IMPORT på en avgiftsfri salgskonto). Andre produktkoder kan velges i dialogen.
+- Kunden må ha **kundenummer** i kontaktboken (samme som i PowerOffice).
+- Import i PowerOffice Go: **Meny → Import → Standardimport → Velg fil → Last opp → Importer**. Fakturaene ligger da under **Fakturering → Ordre**, der du ser over og sender dem.
+
+## Fakturering i Unimicro
+
+Fakturaene lages i Unimicro for Spring Nova Logistikk AS, på avdelingen **Transport**. Hver ordre blir én fakturalinje med ordrenummer, dato, fra/til, kolli og vekt. Kunden er den som står under «Faktureres til» på ordren. Kunden finnes i Unimicro på **kundenummer**, eller på **org.nr.** hvis kundenummeret ikke finnes der.
+
+Fakturaen bokføres og sendes til kunden med en gang, etter kundens utsendelsesplan i Unimicro (EHF, eFaktura eller e-post). Ordrene i bookingsystemet merkes som Fakturert. Går utsendingen ikke gjennom, ligger fakturaen i Unimicro og siden sier fra.
+
+### Oppsett
+
+1. **Database:** kjør [`supabase/migrations/20261207030000_invoicing.sql`](supabase/migrations/20261207030000_invoicing.sql) i Supabase SQL Editor (også hvis du kjørte en tidligere versjon av filen).
+2. **Tilgang:** under **Brukere** huker du av «Kan fakturere» for bookere som skal fakturere. Administratorer kan alltid.
+3. **I Unimicro:** lag et produkt for frakt med riktig salgskonto og MVA, og en avdeling som heter **Transport**. Noter produktnummeret.
+4. **Utviklerkonto:** registrer deg på [developer.unimicro.no](https://developer.unimicro.no) (logg inn med GitHub). Du får et testselskap med en gang.
+5. **Sertifikat:** åpne Terminal på Mac og kjør (lager to filer i mappen du står i):
+
+   ```bash
+   openssl req -x509 -newkey rsa:2048 -nodes -keyout unimicro-privat.pem -out unimicro-sertifikat.crt -days 1825 -subj "/CN=Spring Nova booking"
+   ```
+
+   `unimicro-sertifikat.crt` lastes opp til Unimicro. `unimicro-privat.pem` er hemmelig og skal bare inn i Cloudflare.
+6. **Serverklient:** i Developer Portal åpner du applikasjonen → **Settings**. Velg kategori, huk av **AppFramework** under Access level og lagre. Under **Authentication** lager du en klient av typen **Server** og laster opp `unimicro-sertifikat.crt`. Kopier **Client ID**.
+7. **Tilgang til selskapet:** gi applikasjonen tilgang til Spring Nova Logistikk AS i Unimicro, og finn selskapets **CompanyKey** (Unimicro sin integrasjonsstøtte hjelper med dette for produksjon).
+8. **Cloudflare:** åpne Workeren **booking → Settings → Variables and secrets** og legg inn:
+   - `UNIMICRO_CLIENT_ID`
+   - `UNIMICRO_PRIVATE_KEY` (type *Secret*): hele innholdet i `unimicro-privat.pem`
+   - `UNIMICRO_COMPANY_KEY`
+   - `UNIMICRO_PRODUCT` = produktnummeret fra steg 3
+   - `UNIMICRO_PRODUCT_VAT_FREE` = produktnummeret for momsfri importfrakt
+   - `UNIMICRO_ENV` = `production` (uten denne går alt til Unimicro sitt testmiljø)
+   - Valgfritt: `UNIMICRO_DEPARTMENT` hvis avdelingen heter noe annet enn Transport (navn eller nummer).
+   - Valgfritt: `UNIMICRO_SEND` = `invoice` (bokfør, men ikke send) eller `draft` (bare kladd).
+
+Nøklene ligger bare i Cloudflare og brukes av serveren. De sendes aldri til nettleseren og skal ikke inn i GitHub.
 
 ## Flere prosjekter på samme sted
 

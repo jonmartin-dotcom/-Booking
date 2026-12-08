@@ -1,4 +1,4 @@
-import type { Colli, Party, Status } from './types'
+import type { Colli, Party, Profile, Status } from './types'
 
 export const STATUSES: { id: Status; label: string }[] = [
   { id: 'booked', label: 'Booket' },
@@ -57,4 +57,6 @@ export const isoWeek = (d: Date) => {
   return 1 + Math.round(((t.getTime() - y.getTime()) / 864e5 - 3 + ((y.getDay() + 6) % 7)) / 7)
 }
 export const fileSize = (b: number) => (b > 1048576 ? num(b / 1048576, 1) + ' MB' : num(Math.max(1, b / 1024)) + ' KB')
+export const mayInvoice = (p: Profile) => p.role === 'admin' || (p.role === 'broker' && !!p.can_invoice)
+export const fmtDate = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? s + 'T12:00' : s).toLocaleDateString('nb-NO') : '')
 export const errText = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e))
