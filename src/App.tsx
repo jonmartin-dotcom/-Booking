@@ -8,6 +8,7 @@ import Login from './pages/Login'
 import OrderForm from './pages/OrderForm'
 import Orders from './pages/Orders'
 import Planning from './pages/Planning'
+import Done from './pages/Done'
 import Contacts from './pages/Contacts'
 import Carriers from './pages/Carriers'
 import Users from './pages/Users'
@@ -122,6 +123,7 @@ function Shell({ email }: { email: string }) {
           <Route path="/ordre/:id" element={<OrderForm />} />
           <Route path="/ordre" element={<Orders />} />
           <Route path="/planlegging" element={<Planning />} />
+          <Route path="/planlegging/utfort" element={<Done />} />
           <Route path="/kontakter" element={<Contacts />} />
           <Route path="/transportorer" element={<Carriers />} />
           <Route path="/fakturering" element={mayInvoice(profile) ? <Invoicing /> : <Navigate to="/ny" replace />} />
