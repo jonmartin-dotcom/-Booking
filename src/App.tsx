@@ -13,6 +13,7 @@ import Carriers from './pages/Carriers'
 import Users from './pages/Users'
 import Invoicing from './pages/Invoicing'
 import { mayInvoice } from './lib/format'
+import DriverApp from './driver/DriverApp'
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -50,7 +51,8 @@ export default function App() {
       </Center>
     )
   }
-  if (!profile || profile.role === 'pending' || profile.role === 'driver') {
+  if (profile?.role === 'driver') return <DriverApp profile={profile} email={session.user.email ?? ''} />
+  if (!profile || profile.role === 'pending') {
     return (
       <Center>
         <h2>Venter på tilgang</h2>

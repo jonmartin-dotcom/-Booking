@@ -9,6 +9,7 @@ Bookingsystem for transportoppdrag. Megleren booker ordrer med avsender, mottake
 - **Transportører:** sjåfører og transportfirmaer.
 - **Fakturering** (administrator og bookere med faktureringstilgang): velg kunde, huk av ufakturerte ordrer og lag samlefaktura eller enkeltfakturaer (importfil til PowerOffice nå, Unimicro senere).
 - **Brukere** (kun administrator): gi nye brukere tilgang og faktureringstilgang.
+- **Sjåførapp:** egne sjåfører logger inn på samme adresse fra telefonen og ser bare oppdragene de er tildelt (uten priser). De melder Hentet og Levert, med signatur fra mottaker og bilder. Se [Sjåførapp](#sjåførapp).
 
 Teknikk: React + Vite (statisk nettside), Supabase (Postgres, innlogging og fillagring). Nettsiden ligger gratis på Cloudflare Workers.
 
@@ -116,3 +117,25 @@ npm run dev
 ```
 
 Endringer i databasen legges som nye filer i `supabase/migrations/`.
+
+## Sjåførapp
+
+Egne sjåfører bruker samme nettadresse som bookingsystemet. Når en bruker med rollen **Sjåfør** logger inn, får hen en mobilside med sine oppdrag i stedet for bookingsystemet.
+
+**Oppsett (én gang):** kjør [`supabase/migrations/20261209000000_driver_app.sql`](supabase/migrations/20261209000000_driver_app.sql) i Supabase SQL Editor.
+
+**Ny sjåfør:**
+1. Sjåføren åpner nettsiden på telefonen og klikker **Opprett konto**.
+2. Under **Brukere** gir du kontoen rollen **Sjåfør**.
+3. Sjåføren legger siden til på hjemskjermen, så den åpnes som en app:
+   - **iPhone (Safari):** Del-knappen → **Legg til på Hjem-skjerm**.
+   - **Android (Chrome):** menyen ⋮ → **Installer app** / **Legg til på startskjermen**.
+
+**Tildele oppdrag:** velg **Egen sjåfør** i ordreskjemaet, eller velg sjåfør rett på kortet i **Planlegging**. Ordren får status Tildelt, og sjåføren ser den med en gang (appen oppdaterer seg hvert 30. sekund og når den åpnes).
+
+**Hva sjåføren gjør:**
+- Ser dagens og kommende oppdrag, med adresse (trykk **Naviger**), telefon til kontaktperson, kolli og vekt, beskjed fra kontoret og vedlagte dokumenter.
+- **Bekreft henting:** status blir Hentet, med valgfritt bilde og kommentar.
+- **Bekreft levering:** mottaker skriver navn og signerer på skjermen, og/eller sjåføren tar bilde. Status blir Levert.
+- Signatur og bilder lagres som dokumenter på ordren, og tidspunkt, sjåfør og kommentar vises under **Historikk** i ordren.
+- Sjåføren kan angre Hentet/Levert til kontoret har satt ordren til Klar til fakturering.

@@ -8,7 +8,7 @@ const ROLES: { id: Profile['role']; label: string }[] = [
   { id: 'pending', label: 'Venter (ingen tilgang)' },
   { id: 'broker', label: 'Booker' },
   { id: 'admin', label: 'Administrator' },
-  { id: 'driver', label: 'Sjåfør (kommende app)' },
+  { id: 'driver', label: 'Sjåfør (sjåførapp)' },
 ]
 
 export default function Users() {
@@ -30,7 +30,7 @@ export default function Users() {
       <p className="note">Nye brukere oppretter konto på innloggingssiden og får tilgang når du gir dem en rolle her.</p>
       <div className="scroll">
         <table className="stack">
-          <thead><tr><th>Navn</th><th>Rolle</th><th>Fakturering</th><th>Transportør (for sjåfører)</th></tr></thead>
+          <thead><tr><th>Navn</th><th>Rolle</th><th>Fakturering</th><th>Transportør (valgfritt for sjåfører)</th></tr></thead>
           <tbody>
             {users.map(u => (
               <tr key={u.id} style={{ cursor: 'default' }}>
