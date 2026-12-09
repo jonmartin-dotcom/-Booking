@@ -51,6 +51,7 @@ export default function Planning() {
         <small>{kind === 'P' ? o.sender?.company : o.receiver?.company}</small>
         <small>{driverName(o.driver_id) || carrierName(o.carrier_id)} · {num(t.n)} kolli · {num(t.w, 1)} kg</small>
         {late && <small className="late">Planlagt {fmtDay(planned)}, etter lovet dato</small>}
+        {o.deviation && <small className="dev-flag">Avvik: {o.deviation}</small>}
         {drivers.length > 0 && !done(o) && (
           <label>Sjåfør
             <select value={o.driver_id ?? ''} onChange={e => {

@@ -179,6 +179,14 @@ export default function OrderForm() {
     await supabase.from('order_documents').delete().eq('id', d.id)
     setDocs(ds => ds.filter(x => x.id !== d.id))
   }
+  async function resolveDeviation() {
+    if (!editing) return
+    const { error } = await supabase.from('orders').update({ deviation: '', deviation_at: null }).eq('id', editing.id)
+    if (error) { setMsg({ t: 'Kunne ikke lagre: ' + errText(error), cls: 'err' }); return }
+    await supabase.from('order_events').insert({ order_id: editing.id, type: 'deviation_resolved', note: editing.deviation })
+    await refresh()
+    setMsg({ t: 'Avviket er markert som løst.', cls: 'good' })
+  }
   async function deleteOrder() {
     if (!editing || !(await confirm.ask(`Slette ordre ${editing.order_no}?`))) return
     if (docs.length) await supabase.storage.from('documents').remove(docs.map(d => d.storage_path))
@@ -196,6 +204,12 @@ export default function OrderForm() {
     <form onSubmit={submit} noValidate>
       {confirm.node}
       <CarrierDialog open={newCarrier} carrier={null} onClose={() => setNewCarrier(false)} onSaved={c => { setFv('carrier_id', c.id) }} />
+      {editing?.deviation && (
+        <div className="warn" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', borderColor: 'var(--bad)' }}>
+          <span style={{ flex: 1 }}><strong>Avvik fra sjåfør:</strong> {editing.deviation}{editing.deviation_at && <small> · {new Date(editing.deviation_at).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' })}</small>}</span>
+          <button type="button" onClick={resolveDeviation}>Marker som løst</button>
+        </div>
+      )}
       <div className="sheet">
         <h2><span>{editing ? 'Rediger ordre' : 'Ny transportordre'}</span> <small>{editing?.order_no}</small></h2>
         <div className="two">
@@ -287,7 +301,7 @@ export default function OrderForm() {
               const d = drivers.find(x => x.id === ev.created_by)
               return (
                 <li key={ev.id}>
-                  <span style={{ flex: 1 }}><strong>{ev.type.startsWith('status:') ? statusLabel(ev.type.slice(7) as Status) : ev.type}</strong>
+                  <span style={{ flex: 1 }}><strong>{ev.type.startsWith('status:') ? statusLabel(ev.type.slice(7) as Status) : ev.type === 'deviation' ? 'Avvik' : ev.type === 'deviation_resolved' ? 'Avvik løst' : ev.type}</strong>
                     {d && <> · sjåfør {d.full_name || d.email}</>}{ev.note && <> · {ev.note}</>}</span>
                   <small>{new Date(ev.created_at).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' })}</small>
                 </li>

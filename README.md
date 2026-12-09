@@ -139,3 +139,7 @@ Egne sjåfører bruker samme nettadresse som bookingsystemet. Når en bruker med
 - **Bekreft levering:** mottaker skriver navn og signerer på skjermen, og/eller sjåføren tar bilde. Status blir Levert.
 - Signatur og bilder lagres som dokumenter på ordren, og tidspunkt, sjåfør og kommentar vises under **Historikk** i ordren.
 - Sjåføren kan angre Hentet/Levert til kontoret har satt ordren til Klar til fakturering.
+- **Avvik:** sjåføren melder avvik med faste grunner (ikke hjemme, fant ikke frem, ny leveringsdag avtalt, nektet mottak, skadet gods, mangler kolli, ikke klart for henting, annet), kommentar og bilder. Avviket vises med rødt i Ordrer, på planleggingskortet og øverst i ordren, der du kan markere det som løst. Ny avtalt dag flytter planlagt levering. Levert lukker avviket.
+- **Uten nett:** Hentet, Levert og avvik lagres på telefonen først (med signatur og bilder) og sendes automatisk når telefonen har dekning igjen. Sist hentede oppdragsliste vises også uten nett.
+
+Avvik krever i tillegg [`supabase/migrations/20261210000000_driver_deviations.sql`](supabase/migrations/20261210000000_driver_deviations.sql) i Supabase SQL Editor.

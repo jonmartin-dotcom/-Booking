@@ -21,7 +21,7 @@ export type Doc = {
 export type Status = 'booked' | 'assigned' | 'picked_up' | 'delivered' | 'ready_to_invoice' | 'invoiced' | 'cancelled'
 
 export type Order = {
-  driver_id?: string | null
+  driver_id?: string | null; deviation?: string; deviation_at?: string | null
   id: string; order_no: string; status: Status; sender: Party; receiver: Party
   sender_contact_id: string | null; receiver_contact_id: string | null; bill_to: 'sender' | 'receiver'
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
@@ -43,4 +43,5 @@ export type DriverOrder = {
   id: string; order_no: string; status: Status; sender: Party; receiver: Party
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null; notes: string; updated_at: string
   colli: Colli[]; documents: DriverDoc[]; picked_up_at: string | null; delivered_at: string | null
+  deviation: string; deviation_at: string | null; pending?: boolean
 }
