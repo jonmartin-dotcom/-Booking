@@ -149,7 +149,7 @@ Avvik krever i tillegg [`supabase/migrations/20261210000000_driver_deviations.sq
 Under **Planlegging → Ruter** velger kjørelederen en dag og ser alle hentinger og leveringer på kartet, med én farge per sjåfør.
 
 - Dra stoppene i den rekkefølgen sjåføren skal kjøre, eller over til en annen sjåfør. Henting og levering på samme ordre følger alltid samme sjåfør.
-- **Foreslå rekkefølge** gir korteste vei uten trafikk (pickup alltid før levering). Det er bare et forslag, og du kan dra om etterpå.
+- **Foreslå rekkefølge** gir korteste vei uten trafikk (henting alltid før levering). Det er bare et forslag, og du kan dra om etterpå.
 - Hver rute har starttid, startadresse, **reserve** (standard 20 %) for kø, stengte veier og hasteoppdrag, tid per stopp, og **tidsvindu** (standard 2 timer) som mottaker kan få i stedet for et eksakt klokkeslett.
 - **Se ruten med trafikk i Google Maps** åpner ruten (opptil 10 stopp) i Google Maps, som viser kjøretid med trafikk akkurat nå.
 - Sjåførappen viser oppdragene i rekkefølgen kjørelederen har lagt, med stoppnummer og tidsvindu. Selve navigasjonen skjer i Google Maps eller Apple Kart.
