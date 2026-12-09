@@ -21,6 +21,7 @@ export type Doc = {
 export type Status = 'booked' | 'assigned' | 'picked_up' | 'delivered' | 'ready_to_invoice' | 'invoiced' | 'cancelled'
 
 export type Order = {
+  driver_id?: string | null
   id: string; order_no: string; status: Status; sender: Party; receiver: Party
   sender_contact_id: string | null; receiver_contact_id: string | null; bill_to: 'sender' | 'receiver'
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
@@ -34,4 +35,12 @@ export type Profile = { id: string; full_name: string; email: string; role: 'adm
 export type Invoice = {
   id: string; kind: 'combined' | 'single'; customer_contact_id: string | null; customer_no: string; customer_name: string
   amount: number; status: 'pending' | 'exported' | 'created' | 'invoiced' | 'sent' | 'failed'; invoice_no: string | null; error: string; created_at: string
+}
+
+export type DriverDoc = { id: string; name: string; storage_path: string; kind: 'document' | 'pod' | 'photo'; content_type: string; size_bytes: number; created_at: string }
+
+export type DriverOrder = {
+  id: string; order_no: string; status: Status; sender: Party; receiver: Party
+  pickup_date: string | null; delivery_date: string | null; promised_date: string | null; notes: string; updated_at: string
+  colli: Colli[]; documents: DriverDoc[]; picked_up_at: string | null; delivered_at: string | null
 }

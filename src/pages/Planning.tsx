@@ -9,7 +9,7 @@ type Kind = 'P' | 'D'
 const done = (o: Order) => o.status === 'delivered' || o.status === 'ready_to_invoice' || o.status === 'invoiced'
 
 export default function Planning() {
-  const { orders, carriers, refresh } = useData()
+  const { orders, carriers, drivers, refresh } = useData()
   const nav = useNavigate()
   const [week, setWeek] = useState(() => monday(new Date()))
   const [over, setOver] = useState<string | null>(null)
@@ -20,6 +20,7 @@ export default function Planning() {
   const live = orders.filter(o => o.status !== 'cancelled')
   const unscheduled = live.filter(o => !o.pickup_date && !done(o))
   const carrierName = (id: string | null) => carriers.find(c => c.id === id)?.name ?? 'Ingen transportør'
+  const driverName = (id: string | null | undefined) => { const d = drivers.find(x => x.id === id); return d ? d.full_name || d.email : '' }
 
   async function patch(id: string, d: Partial<Order>) {
     const { error } = await supabase.from('orders').update(d).eq('id', id)
@@ -44,12 +45,23 @@ export default function Planning() {
     return (
       <div key={kind + o.id + (o.promised_date ?? '')} className={`card ${kind}${done(o) ? ' done' : ''}`} draggable
         onDragStart={e => e.dataTransfer.setData('text/plain', `${o.id}|${kind}`)}
-        onClick={e => { if (!(e.target as HTMLElement).closest('label')) nav(`/ordre/${o.id}`) }}>
+        onClick={e => { if (!(e.target as HTMLElement).closest('label, select')) nav(`/ordre/${o.id}`) }}>
         <span className="tag">{kind === 'P' ? 'Henting' : 'Levering'}</span> · <strong>{o.order_no}</strong>
         <div>{o.sender?.city} → {o.receiver?.city}</div>
         <small>{kind === 'P' ? o.sender?.company : o.receiver?.company}</small>
-        <small>{carrierName(o.carrier_id)} · {num(t.n)} kolli · {num(t.w, 1)} kg</small>
+        <small>{driverName(o.driver_id) || carrierName(o.carrier_id)} · {num(t.n)} kolli · {num(t.w, 1)} kg</small>
         {late && <small className="late">Planlagt {fmtDay(planned)}, etter lovet dato</small>}
+        {drivers.length > 0 && !done(o) && (
+          <label>Sjåfør
+            <select value={o.driver_id ?? ''} onChange={e => {
+              const v = e.target.value || null
+              patch(o.id, { driver_id: v, ...(v && o.status === 'booked' ? { status: 'assigned' as const } : {}) })
+            }}>
+              <option value="">Ingen</option>
+              {drivers.map(d => <option key={d.id} value={d.id}>{d.full_name || d.email}</option>)}
+            </select>
+          </label>
+        )}
         <label>Lovet levering
           <input type="date" defaultValue={o.promised_date ?? ''} onChange={e => patch(o.id, { promised_date: e.target.value || null })} />
         </label>
@@ -75,7 +87,7 @@ export default function Planning() {
           <button type="button" aria-label="Neste uke" onClick={() => shift(7)}>›</button>
         </span>
       </h2>
-      <p className="note">Blå kort er hentinger, oransje kort er leveringer. Dra et kort til en annen dag for å flytte det, eller sett lovet leveringsdato på kortet. Klikk på et kort for å åpne ordren.</p>
+      <p className="note">Blå kort er hentinger, oransje kort er leveringer. Dra et kort til en annen dag for å flytte det, velg sjåfør, eller sett lovet leveringsdato på kortet. Sjåføren får oppdraget i sjåførappen med en gang. Klikk på et kort for å åpne ordren.</p>
       {err && <p className="msg err">{err}</p>}
       <div className="scroll">
         <div className="board">

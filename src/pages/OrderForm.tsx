@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
-import { PARTY_FIELDS, STATUSES, emptyParty, errText, fileSize, nok, num, pickParty, totals } from '../lib/format'
+import { PARTY_FIELDS, STATUSES, emptyParty, statusLabel, errText, fileSize, nok, num, pickParty, totals } from '../lib/format'
 import type { Colli, Contact, Doc, Order, Party, Status } from '../lib/types'
 import { Field, useConfirm } from '../ui'
 import { CarrierDialog } from './Carriers'
@@ -14,7 +14,7 @@ const key = (s: string) => s.trim().toLowerCase()
 export default function OrderForm() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { orders, contacts, carriers, refresh, loading } = useData()
+  const { orders, contacts, carriers, drivers, refresh, loading } = useData()
   const editing = useMemo(() => (id ? orders.find(o => o.id === id) ?? null : null), [id, orders])
   const confirm = useConfirm()
 
@@ -24,7 +24,9 @@ export default function OrderForm() {
   const [colli, setColli] = useState<Colli[]>([blankColli()])
   const [f, setF] = useState({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked' as Status, carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
   const [vatFree, setVatFree] = useState(false)
+  const [driverId, setDriverId] = useState('')
   const [docs, setDocs] = useState<Doc[]>([])
+  const [events, setEvents] = useState<{ id: string; type: string; note: string; created_by: string | null; created_at: string }[]>([])
   const [pending, setPending] = useState<File[]>([])
   const [bad, setBad] = useState<Set<string>>(new Set())
   const [msg, setMsg] = useState<{ t: string; cls?: string; link?: string }>({ t: 'Felt merket * må fylles ut.' })
@@ -51,7 +53,9 @@ export default function OrderForm() {
       notes: o?.notes ?? '',
     })
     setVatFree(!!o?.vat_free)
-    setPending([]); setBad(new Set()); setDocs([])
+    setDriverId(o?.driver_id ?? '')
+    setPending([]); setBad(new Set()); setDocs([]); setEvents([])
+    if (o) supabase.from('order_events').select('*').eq('order_id', o.id).order('created_at', { ascending: false }).then(({ data }) => setEvents(data ?? []))
     if (o) supabase.from('order_documents').select('*').eq('order_id', o.id).order('created_at').then(({ data }) => setDocs((data as Doc[]) ?? []))
   }, [id, editing])
 
@@ -81,7 +85,7 @@ export default function OrderForm() {
       if (!(Number(c.qty) >= 1)) b.add(`cqty${i}`)
       for (const k of ['volume_m3', 'weight_kg'] as const) if (c[k] === '' || Number(c[k]) < 0) b.add(`c${k}${i}`)
     })
-    for (const k of ['carrier_id', 'price_customer', 'price_carrier'] as const) if (f[k] === '') b.add(k)
+    for (const k of ['carrier_id', 'price_customer', 'price_carrier'] as const) if (f[k] === '' && !(k === 'carrier_id' && driverId)) b.add(k)
     setBad(b)
     if (b.size) {
       setMsg({ t: `${b.size} felt må fylles ut.`, cls: 'err' })
@@ -128,14 +132,14 @@ export default function OrderForm() {
       const sId = await saveContact('s')
       const rId = key(party.r.company) === key(party.s.company) ? sId : await saveContact('r')
       let status = f.status
-      if (!editing && status === 'booked' && f.carrier_id) status = 'assigned'
+      if (status === 'booked' && (driverId || (!editing && f.carrier_id))) status = 'assigned'
       const payload = { id: editing?.id ?? '', ...f, status, sender: party.s, receiver: party.r, sender_contact_id: sId ?? '', receiver_contact_id: rId ?? '' }
       const colliRows = colli.map(c => ({ qty: Number(c.qty), description: c.description.trim(), volume_m3: Number(c.volume_m3), weight_kg: Number(c.weight_kg) }))
       const { data, error } = await supabase.rpc('save_order', { p_order: payload, p_colli: colliRows })
       if (error) throw error
       const saved = data as Order
-      if (!!saved.vat_free !== vatFree) {
-        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree }).eq('id', saved.id)
+      if (!!saved.vat_free !== vatFree || (saved.driver_id ?? '') !== driverId) {
+        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, driver_id: driverId || null }).eq('id', saved.id)
         if (vErr) throw vErr
       }
       const failed = pending.length ? await uploadFiles(saved.id, pending) : []
@@ -159,7 +163,7 @@ export default function OrderForm() {
 
   function clearForm() {
     setParty({ s: emptyParty(), r: emptyParty() }); setPick({ s: '', r: '' }); setSave({ s: true, r: true })
-    setColli([blankColli()]); setPending([]); setBad(new Set()); setVatFree(false)
+    setColli([blankColli()]); setPending([]); setBad(new Set()); setVatFree(false); setDriverId('')
     setF({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked', carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
     setMsg({ t: 'Felt merket * må fylles ut.' })
   }
@@ -275,16 +279,45 @@ export default function OrderForm() {
         </ul>
       </div>
 
+      {editing && events.length > 0 && (
+        <div className="sheet">
+          <h2>Historikk <small>Status fra kontoret og sjåførappen</small></h2>
+          <ul className="files">
+            {events.map(ev => {
+              const d = drivers.find(x => x.id === ev.created_by)
+              return (
+                <li key={ev.id}>
+                  <span style={{ flex: 1 }}><strong>{ev.type.startsWith('status:') ? statusLabel(ev.type.slice(7) as Status) : ev.type}</strong>
+                    {d && <> · sjåfør {d.full_name || d.email}</>}{ev.note && <> · {ev.note}</>}</span>
+                  <small>{new Date(ev.created_at).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' })}</small>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="sheet">
         <h2>Transportør og pris</h2>
         <div className="money">
           <div>
-            <label htmlFor="carrier_id">Sjåfør / transportfirma <b>*</b></label>
+            <label htmlFor="carrier_id">Sjåfør / transportfirma {!driverId && <b>*</b>}</label>
             <select id="carrier_id" className={cls('carrier_id')} value={f.carrier_id} onChange={e => setFv('carrier_id', e.target.value)}>
               <option value="">Velg transportør…</option>
               {carriers.map(c => <option key={c.id} value={c.id}>{c.name}{c.contact_person ? ' – ' + c.contact_person : ''}</option>)}
             </select>
             <button type="button" className="ghost" style={{ padding: 0 }} onClick={() => setNewCarrier(true)}>+ Ny transportør</button>
+          </div>
+          <div>
+            <label htmlFor="driver_id">Egen sjåfør (får oppdraget i sjåførappen)</label>
+            <select id="driver_id" value={driverId} onChange={e => {
+              const v = e.target.value; setDriverId(v); clearBad('carrier_id')
+              const c = drivers.find(d => d.id === v)?.carrier_id
+              if (c && !f.carrier_id) setFv('carrier_id', c)
+            }}>
+              <option value="">{drivers.length ? 'Ingen sjåfør i appen' : 'Ingen sjåfører ennå (gi rollen under Brukere)'}</option>
+              {drivers.map(d => <option key={d.id} value={d.id}>{d.full_name || d.email}</option>)}
+            </select>
           </div>
           <div><label htmlFor="price_customer">Avtalt pris til kunde (NOK eks. mva) <b>*</b></label>
             <input id="price_customer" type="number" min={0} step={1} inputMode="decimal" className={cls('price_customer')} value={f.price_customer} onChange={e => setFv('price_customer', e.target.value)} /></div>
