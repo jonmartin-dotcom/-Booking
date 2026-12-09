@@ -76,3 +76,16 @@ end $$;
 
 revoke execute on function public.driver_report_deviation(uuid, text, text, date) from anon, public;
 grant execute on function public.driver_report_deviation(uuid, text, text, date) to authenticated;
+
+-- Live updates in the office: send changes on orders, documents and history through Supabase Realtime.
+-- Realtime still follows the RLS rules, so each user only gets rows they may read.
+do $$
+declare t text;
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then return; end if;
+  foreach t in array array['orders', 'order_documents', 'order_events'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;

@@ -27,7 +27,7 @@ export type Order = {
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
   carrier_id: string | null; price_customer: number | null; price_carrier: number | null; notes: string
   invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean
-  created_at: string; order_colli?: Colli[]
+  created_at: string; updated_at: string; order_colli?: Colli[]
 }
 
 export type Profile = { id: string; full_name: string; email: string; role: 'admin' | 'broker' | 'driver' | 'pending'; carrier_id: string | null; can_invoice?: boolean }

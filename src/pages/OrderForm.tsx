@@ -34,6 +34,7 @@ export default function OrderForm() {
   const [newCarrier, setNewCarrier] = useState(false)
   const [over, setOver] = useState(false)
   const loadedFor = useRef<string | null>(null)
+  const loadedFrom = useRef<Order | null>(null)
 
   // Load an order into the form (once per order id)
   useEffect(() => {
@@ -54,10 +55,30 @@ export default function OrderForm() {
     })
     setVatFree(!!o?.vat_free)
     setDriverId(o?.driver_id ?? '')
+    loadedFrom.current = o
     setPending([]); setBad(new Set()); setDocs([]); setEvents([])
     if (o) supabase.from('order_events').select('*').eq('order_id', o.id).order('created_at', { ascending: false }).then(({ data }) => setEvents(data ?? []))
     if (o) supabase.from('order_documents').select('*').eq('order_id', o.id).order('created_at').then(({ data }) => setDocs((data as Doc[]) ?? []))
   }, [id, editing])
+
+  // The order changed outside this form (driver app, Planning, a colleague). Take over the fields
+  // the user has not touched here, and reload documents and history, so a later save does not
+  // write old values back.
+  useEffect(() => {
+    const was = loadedFrom.current
+    if (!editing || !was || was.id !== editing.id || was.updated_at === editing.updated_at) return
+    loadedFrom.current = editing
+    const keys = ['status', 'pickup_date', 'delivery_date', 'promised_date', 'carrier_id', 'notes'] as const
+    setF(cur => {
+      const next = { ...cur }
+      for (const k of keys) if ((cur[k] ?? '') === ((was[k] as string | null) ?? '')) (next as Record<string, string>)[k] = (editing[k] as string | null) ?? ''
+      return next
+    })
+    setDriverId(cur => cur === (was.driver_id ?? '') ? editing.driver_id ?? '' : cur)
+    supabase.from('order_events').select('*').eq('order_id', editing.id).order('created_at', { ascending: false }).then(({ data }) => setEvents(data ?? []))
+    supabase.from('order_documents').select('*').eq('order_id', editing.id).order('created_at').then(({ data }) => setDocs((data as Doc[]) ?? []))
+    if (was.status !== editing.status) setMsg({ t: `Status er endret til ${statusLabel(editing.status)}.`, cls: 'good' })
+  }, [editing])
 
   const clearBad = (k: string) => setBad(b => { if (!b.has(k)) return b; const n = new Set(b); n.delete(k); return n })
   const setPartyField = (side: Side, k: keyof Party, v: string) => {
