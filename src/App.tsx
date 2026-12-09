@@ -95,6 +95,12 @@ function Center({ children }: { children: React.ReactNode }) {
 
 function Shell({ email }: { email: string }) {
   const { orders, contacts, carriers, error, profile } = useData()
+  // The office screens always use the light design, which reads best; the driver app still follows the phone's setting.
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.theme = 'light'
+    return () => { delete root.dataset.theme }
+  }, [])
   return (
     <>
       <header className="app-header">
