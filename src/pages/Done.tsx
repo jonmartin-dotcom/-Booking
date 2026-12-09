@@ -33,6 +33,7 @@ export function PlanTabs({ doneCount }: { doneCount: number }) {
   return (
     <nav className="seg" aria-label="Planlegging">
       <NavLink to="/planlegging" end>Tavle</NavLink>
+      <NavLink to="/planlegging/ruter">Ruter</NavLink>
       <NavLink to="/planlegging/utfort">Oppdrag utført <span>{doneCount}</span></NavLink>
     </nav>
   )
