@@ -26,7 +26,7 @@ label b{color:var(--org)}
 input,select,textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;margin-top:3px}
 textarea{min-height:70px;resize:vertical}
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--sky);outline-offset:1px}
-input.bad{border-color:var(--bad)}
+input.bad,select.bad{border-color:var(--bad)}
 button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);cursor:pointer}
 button.pri{background:var(--org);border-color:var(--org);color:#fff}
 button.ghost{background:none;border-color:transparent;color:var(--skyd)}

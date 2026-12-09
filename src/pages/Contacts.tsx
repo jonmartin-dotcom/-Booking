@@ -89,7 +89,7 @@ export default function Contacts() {
                 <td data-l="Kontakt">{c.contact_person}<small>{c.phone} {c.email}</small></td>
                 <td data-l="Org.nr.">{c.org_no}</td>
                 <td data-l="Faktura-e-post">{c.invoice_email}</td>
-                <td data-l="Ordrer" className="num">{orders.filter(o => o.sender_contact_id === c.id || o.receiver_contact_id === c.id).length}</td>
+                <td data-l="Ordrer" className="num">{orders.filter(o => o.sender_contact_id === c.id || o.receiver_contact_id === c.id || o.payer_contact_id === c.id).length}</td>
               </tr>
             ))}
           </tbody>

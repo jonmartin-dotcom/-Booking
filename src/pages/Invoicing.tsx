@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
-import { STATUSES, errText, fmtDate, nok, statusLabel } from '../lib/format'
+import { STATUSES, billToId, errText, fmtDate, nok, statusLabel } from '../lib/format'
 import type { Contact, Invoice, Order } from '../lib/types'
 import { Dialog, useConfirm } from '../ui'
 import { download } from '../lib/xlsx'
@@ -17,7 +17,7 @@ const loadSettings = (): FileSettings => {
 }
 const fileName = (invs: InvoicePayload[]) => `poweroffice-ordre-${new Date().toISOString().slice(0, 10)}-${invs.map(i => i.doc_no).sort()[0]}.xlsx`
 
-const billTo = (o: Order) => (o.bill_to === 'receiver' ? o.receiver_contact_id : o.sender_contact_id) ?? ''
+const billTo = (o: Order) => billToId(o)
 const open = (o: Order) => o.status !== 'cancelled' && o.status !== 'invoiced' && !o.invoice_id
 const INVOICE_STATUS: Record<Invoice['status'], string> = {
   pending: 'Sendes…', exported: 'Med i importfil til PowerOffice', created: 'Fakturakladd i Unimicro', invoiced: 'Fakturert i Unimicro, ikke sendt', sent: 'Sendt til kunden', failed: 'Feilet',
@@ -70,7 +70,7 @@ export default function Invoicing() {
   // Why an order cannot be invoiced yet (empty when it can)
   const problem = (o: Order) => {
     const c = contactById.get(billTo(o))
-    if (!c) return 'Mangler fakturakunde: velg avsender/mottaker fra kontaktboken på ordren'
+    if (!c) return 'Mangler fakturakunde: velg avsender, mottaker eller fraktbetaler fra kontaktboken på ordren'
     if (fileMode && !/^\d+$/.test(c.customer_no.trim())) return `${c.company} mangler kundenummer i kontaktboken`
     if (!/^\d+$/.test(c.customer_no.trim()) && !c.org_no.trim()) return `${c.company} mangler kundenummer og org.nr. i kontaktboken`
     if (!Number(o.price_customer)) return 'Mangler pris til kunde'

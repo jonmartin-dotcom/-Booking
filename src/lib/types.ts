@@ -23,7 +23,8 @@ export type Status = 'booked' | 'assigned' | 'picked_up' | 'delivered' | 'ready_
 export type Order = {
   driver_id?: string | null; deviation?: string; deviation_at?: string | null
   id: string; order_no: string; status: Status; sender: Party; receiver: Party
-  sender_contact_id: string | null; receiver_contact_id: string | null; bill_to: 'sender' | 'receiver'
+  sender_contact_id: string | null; receiver_contact_id: string | null; bill_to: 'sender' | 'receiver' | 'payer'
+  payer_contact_id?: string | null
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
   carrier_id: string | null; price_customer: number | null; price_carrier: number | null; notes: string
   invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean
