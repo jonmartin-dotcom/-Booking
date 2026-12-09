@@ -44,8 +44,16 @@ export function DataProvider({ profile, children }: { profile: Profile; children
     refresh()
     const onFocus = () => { if (document.visibilityState === 'visible') refresh() }
     document.addEventListener('visibilitychange', onFocus)
-    const t = setInterval(onFocus, 60000)
-    return () => { document.removeEventListener('visibilitychange', onFocus); clearInterval(t) }
+    const t = setInterval(onFocus, 20000)
+    // Live updates when a driver (or a colleague) changes an order. Polling above is the fallback.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 300) }
+    const ch = supabase.channel('office-orders')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_documents' }, soon)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_events' }, soon)
+      .subscribe()
+    return () => { document.removeEventListener('visibilitychange', onFocus); clearInterval(t); clearTimeout(timer); supabase.removeChannel(ch) }
   }, [refresh])
 
   return <Ctx.Provider value={{ orders, contacts, carriers, drivers, loading, error, refresh, profile }}>{children}</Ctx.Provider>

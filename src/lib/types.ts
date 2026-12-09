@@ -21,13 +21,13 @@ export type Doc = {
 export type Status = 'booked' | 'assigned' | 'picked_up' | 'delivered' | 'ready_to_invoice' | 'invoiced' | 'cancelled'
 
 export type Order = {
-  driver_id?: string | null
+  driver_id?: string | null; deviation?: string; deviation_at?: string | null
   id: string; order_no: string; status: Status; sender: Party; receiver: Party
   sender_contact_id: string | null; receiver_contact_id: string | null; bill_to: 'sender' | 'receiver'
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
   carrier_id: string | null; price_customer: number | null; price_carrier: number | null; notes: string
   invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean
-  created_at: string; order_colli?: Colli[]
+  created_at: string; updated_at: string; order_colli?: Colli[]
 }
 
 export type Profile = { id: string; full_name: string; email: string; role: 'admin' | 'broker' | 'driver' | 'pending'; carrier_id: string | null; can_invoice?: boolean }
@@ -43,4 +43,5 @@ export type DriverOrder = {
   id: string; order_no: string; status: Status; sender: Party; receiver: Party
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null; notes: string; updated_at: string
   colli: Colli[]; documents: DriverDoc[]; picked_up_at: string | null; delivered_at: string | null
+  deviation: string; deviation_at: string | null; pending?: boolean
 }

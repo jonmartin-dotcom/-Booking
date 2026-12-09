@@ -41,7 +41,7 @@ export default function Orders() {
                   <td data-l="Kolli / kg" className="num">{num(t.n)} / {num(t.w, 1)}</td>
                   <td data-l="Kunde" className="num">{nok(o.price_customer)}</td>
                   <td data-l="Margin" className="num" style={{ color: m < 0 ? 'var(--bad)' : undefined }}>{nok(m)}</td>
-                  <td data-l="Status"><span className={'pill ' + o.status}>{statusLabel(o.status)}</span></td>
+                  <td data-l="Status"><span className={'pill ' + o.status}>{statusLabel(o.status)}</span>{o.deviation && <small className="dev-flag" title={o.deviation}>Avvik</small>}</td>
                 </tr>
               )
             })}

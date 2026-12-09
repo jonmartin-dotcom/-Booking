@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase'
 import { errText, fmtDay, iso, num, statusLabel, totals } from '../lib/format'
 import type { DriverDoc, DriverOrder, Party, Profile } from '../lib/types'
 import { useConfirm } from '../ui'
-import { DeliverSheet, PickupSheet } from './Report'
+import { DeliverSheet, DeviationSheet, PickupSheet } from './Report'
+import { allJobs, discard, onQueueChange, startAutoFlush, type Job } from './queue'
 
 const DONE = new Set(['delivered', 'ready_to_invoice', 'invoiced'])
 const isDone = (o: DriverOrder) => DONE.has(o.status)
@@ -29,13 +30,49 @@ export default function DriverApp({ profile, email }: { profile: Profile; email:
   const [orders, setOrders] = useState<DriverOrder[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
+  const [jobs, setJobs] = useState<Job[]>([])
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('driver_orders').select('*')
-    if (error) setErr(errText(error))
-    else { setErr(''); setOrders(data as DriverOrder[]) }
+    if (error) setErr(navigator.onLine ? errText(error) : 'Ingen nett. Viser sist hentede oppdrag.')
+    else {
+      setErr(''); setOrders(data as DriverOrder[])
+      try { localStorage.setItem('driver-orders', JSON.stringify(data)) } catch { /* full */ }
+    }
     setLoading(false)
   }, [])
+
+  // Show the last list straight away (also without network), then refresh
+  useEffect(() => {
+    try { const c = localStorage.getItem('driver-orders'); if (c) { setOrders(JSON.parse(c)); setLoading(false) } } catch { /* ignore */ }
+  }, [])
+
+  // Outbox: keep sending saved reports, and reload when something has gone through
+  useEffect(() => {
+    let prev = -1
+    const sync = () => allJobs().then(j => {
+      setJobs(j)
+      if (prev !== -1 && j.length < prev) load()
+      prev = j.length
+    })
+    const off = onQueueChange(sync)
+    sync(); startAutoFlush()
+    return off
+  }, [load])
+
+  // What the driver has reported but not yet sent is shown as already done
+  const shown = useMemo(() => orders.map(o => {
+    let x = o
+    for (const j of jobs) {
+      if (j.orderId !== o.id || j.error) continue
+      x = { ...x, pending: true }
+      if (j.action.type === 'status') x = { ...x, status: j.action.status, ...(j.action.status === 'delivered' ? { delivered_at: j.createdAt, deviation: '' } : j.action.status === 'picked_up' ? { picked_up_at: j.createdAt } : {}) }
+      else x = { ...x, deviation: [j.action.reason, j.action.note].filter(Boolean).join(': '), deviation_at: j.createdAt }
+    }
+    return x
+  }), [orders, jobs])
+  const waiting = jobs.filter(j => !j.error)
+  const failed = jobs.filter(j => j.error)
 
   useEffect(() => {
     load()
@@ -54,10 +91,15 @@ export default function DriverApp({ profile, email }: { profile: Profile; email:
           <button type="button" onClick={() => supabase.auth.signOut()}>Logg ut</button>
         </div>
       </header>
-      {err && <p className="msg err drv-pad">Kunne ikke hente oppdrag: {err}</p>}
+      {err && <p className="msg err drv-pad">{err.startsWith('Ingen nett') ? err : 'Kunne ikke hente oppdrag: ' + err}</p>}
+      {waiting.length > 0 && <p className="drv-outbox">{waiting.length === 1 ? '1 melding' : `${waiting.length} meldinger`} venter på nett og sendes automatisk.</p>}
+      {failed.map(j => (
+        <p key={j.id} className="drv-outbox err">Kunne ikke sende for {j.orderNo}: {j.error}
+          <button type="button" className="ghost" onClick={() => discard(j.id)}>Fjern</button></p>
+      ))}
       <Routes>
-        <Route path="/" element={<List orders={orders} loading={loading} reload={load} />} />
-        <Route path="/oppdrag/:id" element={<Detail orders={orders} loading={loading} reload={load} />} />
+        <Route path="/" element={<List orders={shown} loading={loading} reload={load} />} />
+        <Route path="/oppdrag/:id" element={<Detail orders={shown} loading={loading} reload={load} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
@@ -110,6 +152,8 @@ function OrderCard({ o }: { o: DriverOrder }) {
       <div className="drv-card-addr">{oneLine(next)}</div>
       <small>{o.sender?.city} → {o.receiver?.city} · {num(t.n)} kolli · {num(t.w, 1)} kg</small>
       {isDone(o) && o.delivered_at && <small>Levert {fmtTime(o.delivered_at)}</small>}
+      {o.deviation && !isDone(o) && <small className="drv-dev">Avvik: {o.deviation}</small>}
+      {o.pending && <small className="drv-pend">Venter på nett</small>}
     </Link>
   )
 }
@@ -138,7 +182,7 @@ function Detail({ orders, loading, reload }: { orders: DriverOrder[]; loading: b
   const { id } = useParams()
   const nav = useNavigate()
   const o = orders.find(x => x.id === id)
-  const [sheet, setSheet] = useState<'pickup' | 'deliver' | null>(null)
+  const [sheet, setSheet] = useState<'pickup' | 'deliver' | 'deviation' | null>(null)
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('')
   const confirm = useConfirm()
@@ -165,7 +209,7 @@ function Detail({ orders, loading, reload }: { orders: DriverOrder[]; loading: b
     setMsg(error ? 'Kunne ikke angre: ' + errText(error) : '')
     await reload()
   }
-  const done = async (text: string) => { setSheet(null); setMsg(text); await reload(); window.scrollTo({ top: 0 }) }
+  const done = (text: string) => async (extra: string) => { setSheet(null); setMsg(text + extra); await reload(); window.scrollTo({ top: 0 }) }
 
   const docs = (k: DriverDoc['kind'][]) => o.documents.filter(d => k.includes(d.kind))
   const docList = (list: DriverDoc[]) => (
@@ -181,6 +225,7 @@ function Detail({ orders, loading, reload }: { orders: DriverOrder[]; loading: b
       <h2 className="drv-title">{o.order_no} <span className={'pill ' + o.status}>{statusLabel(o.status)}</span></h2>
       {o.promised_date && <p className="drv-mute">Lovet levert {fmtDay(o.promised_date)}</p>}
       {msg && <p className="msg good">{msg}</p>}
+      {o.deviation && !isDone(o) && <section className="drv-box drv-devbox"><h3>Avvik meldt <small>{fmtTime(o.deviation_at)}</small></h3><p>{o.deviation}</p></section>}
 
       <Stop kind="P" p={o.sender} date={o.pickup_date} at={o.picked_up_at} />
       <Stop kind="D" p={o.receiver} date={o.delivery_date || o.promised_date} at={o.delivered_at} />
@@ -199,12 +244,14 @@ function Detail({ orders, loading, reload }: { orders: DriverOrder[]; loading: b
       <div className="drv-bar">
         {!isDone(o) && !pickedUp(o) && <button type="button" className="pri" onClick={() => setSheet('pickup')}>Bekreft henting</button>}
         {pickedUp(o) && <button type="button" className="pri" onClick={() => setSheet('deliver')}>Bekreft levering</button>}
-        {(pickedUp(o) || o.status === 'delivered') && <button type="button" onClick={undo}>Angre</button>}
+        {!isDone(o) && <button type="button" onClick={() => setSheet('deviation')}>Avvik</button>}
+        {(pickedUp(o) || o.status === 'delivered') && !o.pending && <button type="button" onClick={undo}>Angre</button>}
         {office && <span className="drv-mute">Levert og overført til fakturering.</span>}
       </div>
 
-      {sheet === 'pickup' && <PickupSheet order={o} onClose={() => setSheet(null)} onDone={() => done('Henting registrert.')} />}
-      {sheet === 'deliver' && <DeliverSheet order={o} onClose={() => setSheet(null)} onDone={() => done('Levering registrert. Takk!')} />}
+      {sheet === 'pickup' && <PickupSheet order={o} onClose={() => setSheet(null)} onDone={done('Henting registrert.')} />}
+      {sheet === 'deliver' && <DeliverSheet order={o} onClose={() => setSheet(null)} onDone={done('Levering registrert. Takk!')} />}
+      {sheet === 'deviation' && <DeviationSheet order={o} onClose={() => setSheet(null)} onDone={done('Avvik meldt til kontoret.')} />}
     </main>
   )
 }
