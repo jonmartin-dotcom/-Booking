@@ -25,6 +25,7 @@ export default function OrderForm() {
   const [f, setF] = useState({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked' as Status, carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
   const [vatFree, setVatFree] = useState(false)
   const [driverId, setDriverId] = useState('')
+  const [payerId, setPayerId] = useState('')
   const [docs, setDocs] = useState<Doc[]>([])
   const [events, setEvents] = useState<{ id: string; type: string; note: string; created_by: string | null; created_at: string }[]>([])
   const [pending, setPending] = useState<File[]>([])
@@ -55,6 +56,7 @@ export default function OrderForm() {
     })
     setVatFree(!!o?.vat_free)
     setDriverId(o?.driver_id ?? '')
+    setPayerId(o?.payer_contact_id ?? '')
     loadedFrom.current = o
     setPending([]); setBad(new Set()); setDocs([]); setEvents([])
     if (o) supabase.from('order_events').select('*').eq('order_id', o.id).order('created_at', { ascending: false }).then(({ data }) => setEvents(data ?? []))
@@ -106,6 +108,7 @@ export default function OrderForm() {
       if (!(Number(c.qty) >= 1)) b.add(`cqty${i}`)
       for (const k of ['volume_m3', 'weight_kg'] as const) if (c[k] === '' || Number(c[k]) < 0) b.add(`c${k}${i}`)
     })
+    if (f.bill_to === 'payer' && !payerId) b.add('payer')
     for (const k of ['carrier_id', 'price_customer', 'price_carrier'] as const) if (f[k] === '' && !(k === 'carrier_id' && driverId)) b.add(k)
     setBad(b)
     if (b.size) {
@@ -159,8 +162,9 @@ export default function OrderForm() {
       const { data, error } = await supabase.rpc('save_order', { p_order: payload, p_colli: colliRows })
       if (error) throw error
       const saved = data as Order
-      if (!!saved.vat_free !== vatFree || (saved.driver_id ?? '') !== driverId) {
-        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, driver_id: driverId || null }).eq('id', saved.id)
+      const payer = f.bill_to === 'payer' ? payerId : ''
+      if (!!saved.vat_free !== vatFree || (saved.driver_id ?? '') !== driverId || (saved.payer_contact_id ?? '') !== payer) {
+        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, driver_id: driverId || null, payer_contact_id: payer || null }).eq('id', saved.id)
         if (vErr) throw vErr
       }
       const failed = pending.length ? await uploadFiles(saved.id, pending) : []
@@ -184,7 +188,7 @@ export default function OrderForm() {
 
   function clearForm() {
     setParty({ s: emptyParty(), r: emptyParty() }); setPick({ s: '', r: '' }); setSave({ s: true, r: true })
-    setColli([blankColli()]); setPending([]); setBad(new Set()); setVatFree(false); setDriverId('')
+    setColli([blankColli()]); setPending([]); setBad(new Set()); setVatFree(false); setDriverId(''); setPayerId('')
     setF({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked', carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
     setMsg({ t: 'Felt merket * må fylles ut.' })
   }
@@ -265,11 +269,21 @@ export default function OrderForm() {
           <Field id="delivery_date" label="Planlagt levering" span={2}><input id="delivery_date" type="date" value={f.delivery_date} onChange={e => setFv('delivery_date', e.target.value)} /></Field>
           <Field id="promised_date" label="Lovet levering" span={2}><input id="promised_date" type="date" value={f.promised_date} onChange={e => setFv('promised_date', e.target.value)} /></Field>
           <Field id="bill_to" label="Faktureres til" span={3}>
-            <select id="bill_to" value={f.bill_to} onChange={e => setFv('bill_to', e.target.value)}><option value="sender">Avsender</option><option value="receiver">Mottaker</option></select>
+            <select id="bill_to" value={f.bill_to} onChange={e => { setFv('bill_to', e.target.value); clearBad('payer') }}>
+              <option value="sender">Avsender</option><option value="receiver">Mottaker</option><option value="payer">Annen kunde (fraktbetaler)</option>
+            </select>
           </Field>
           <Field id="status" label="Status" span={3}>
             <select id="status" value={f.status} onChange={e => setFv('status', e.target.value)}>{STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
           </Field>
+          {f.bill_to === 'payer' && (
+            <Field id="payer" label="Fraktbetaler (fra kontaktboken)" required span={6}>
+              <select id="payer" className={cls('payer')} value={payerId} onChange={e => { setPayerId(e.target.value); clearBad('payer') }}>
+                <option value="">Velg kunde som betaler frakten…</option>
+                {contacts.map(c => <option key={c.id} value={c.id}>{c.company}{c.city ? ' – ' + c.city : ''}</option>)}
+              </select>
+            </Field>
+          )}
         </div>
       </div>
 

@@ -61,3 +61,7 @@ export const fileSize = (b: number) => (b > 1048576 ? num(b / 1048576, 1) + ' MB
 export const mayInvoice = (p: Profile) => p.role === 'admin' || (p.role === 'broker' && !!p.can_invoice)
 export const fmtDate = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? s + 'T12:00' : s).toLocaleDateString('nb-NO') : '')
 export const errText = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e))
+
+// Kunden som betaler frakten: avsender, mottaker eller en egen fraktbetaler
+export const billToId = (o: { bill_to: string; sender_contact_id: string | null; receiver_contact_id: string | null; payer_contact_id?: string | null }) =>
+  (o.bill_to === 'receiver' ? o.receiver_contact_id : o.bill_to === 'payer' ? o.payer_contact_id : o.sender_contact_id) ?? ''
