@@ -143,3 +143,17 @@ Egne sjåfører bruker samme nettadresse som bookingsystemet. Når en bruker med
 - **Uten nett:** Hentet, Levert og avvik lagres på telefonen først (med signatur og bilder) og sendes automatisk når telefonen har dekning igjen. Sist hentede oppdragsliste vises også uten nett.
 
 Avvik krever i tillegg [`supabase/migrations/20261210000000_driver_deviations.sql`](supabase/migrations/20261210000000_driver_deviations.sql) i Supabase SQL Editor.
+
+## Ruteplanlegging
+
+Under **Planlegging → Ruter** velger kjørelederen en dag og ser alle hentinger og leveringer på kartet, med én farge per sjåfør.
+
+- Dra stoppene i den rekkefølgen sjåføren skal kjøre, eller over til en annen sjåfør. Henting og levering på samme ordre følger alltid samme sjåfør.
+- **Foreslå rekkefølge** gir korteste vei uten trafikk (pickup alltid før levering). Det er bare et forslag, og du kan dra om etterpå.
+- Hver rute har starttid, startadresse, **reserve** (standard 20 %) for kø, stengte veier og hasteoppdrag, tid per stopp, og **tidsvindu** (standard 2 timer) som mottaker kan få i stedet for et eksakt klokkeslett.
+- **Se ruten med trafikk i Google Maps** åpner ruten (opptil 10 stopp) i Google Maps, som viser kjøretid med trafikk akkurat nå.
+- Sjåførappen viser oppdragene i rekkefølgen kjørelederen har lagt, med stoppnummer og tidsvindu. Selve navigasjonen skjer i Google Maps eller Apple Kart.
+
+Kart og adresseoppslag kommer fra Kartverket (åpne data, gratis, ingen nøkkel). Koordinater lagres i `geo_cache`, så hver adresse slås bare opp én gang. Kjøretidene er anslag ut fra avstand; linjene på kartet er luftlinje.
+
+**Oppsett (én gang):** kjør [`supabase/migrations/20261211000000_routes.sql`](supabase/migrations/20261211000000_routes.sql) i Supabase SQL Editor.
