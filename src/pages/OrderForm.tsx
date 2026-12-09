@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
-import { PARTY_FIELDS, STATUSES, emptyParty, statusLabel, errText, fileSize, nok, num, pickParty, totals } from '../lib/format'
+import { PARTY_FIELDS, STATUSES, dec, emptyParty, statusLabel, errText, fileSize, nok, num, pickParty, totals } from '../lib/format'
 import type { Colli, Contact, Doc, Order, Party, Status } from '../lib/types'
 import { Field, useConfirm } from '../ui'
 import { CarrierDialog } from './Carriers'
@@ -97,16 +97,17 @@ export default function OrderForm() {
   const setColliField = (i: number, k: keyof Colli, v: string) => { setColli(cs => cs.map((c, j) => (j === i ? { ...c, [k]: v } : c))); clearBad(`c${k}${i}`) }
 
   const t = totals(colli)
-  const margin = f.price_customer !== '' && f.price_carrier !== '' ? Number(f.price_customer) - Number(f.price_carrier) : null
+  const margin = f.price_customer !== '' && f.price_carrier !== '' ? dec(f.price_customer) - dec(f.price_carrier) : null
 
   function validate() {
     const b = new Set<string>()
     for (const side of ['s', 'r'] as Side[]) for (const pf of PARTY_FIELDS) if (pf.required && !party[side][pf.key].trim()) b.add(side + pf.key)
     colli.forEach((c, i) => {
       if (!(Number(c.qty) >= 1)) b.add(`cqty${i}`)
-      for (const k of ['volume_m3', 'weight_kg'] as const) if (c[k] === '' || Number(c[k]) < 0) b.add(`c${k}${i}`)
+      for (const k of ['volume_m3', 'weight_kg'] as const) if (!(dec(c[k]) >= 0)) b.add(`c${k}${i}`)
     })
     for (const k of ['carrier_id', 'price_customer', 'price_carrier'] as const) if (f[k] === '' && !(k === 'carrier_id' && driverId)) b.add(k)
+    for (const k of ['price_customer', 'price_carrier'] as const) if (f[k] !== '' && !(dec(f[k]) >= 0)) b.add(k)
     setBad(b)
     if (b.size) {
       setMsg({ t: `${b.size} felt må fylles ut.`, cls: 'err' })
@@ -154,8 +155,8 @@ export default function OrderForm() {
       const rId = key(party.r.company) === key(party.s.company) ? sId : await saveContact('r')
       let status = f.status
       if (status === 'booked' && (driverId || (!editing && f.carrier_id))) status = 'assigned'
-      const payload = { id: editing?.id ?? '', ...f, status, sender: party.s, receiver: party.r, sender_contact_id: sId ?? '', receiver_contact_id: rId ?? '' }
-      const colliRows = colli.map(c => ({ qty: Number(c.qty), description: c.description.trim(), volume_m3: Number(c.volume_m3), weight_kg: Number(c.weight_kg) }))
+      const payload = { id: editing?.id ?? '', ...f, status, price_customer: f.price_customer === '' ? '' : String(dec(f.price_customer)), price_carrier: f.price_carrier === '' ? '' : String(dec(f.price_carrier)), sender: party.s, receiver: party.r, sender_contact_id: sId ?? '', receiver_contact_id: rId ?? '' }
+      const colliRows = colli.map(c => ({ qty: Number(c.qty), description: c.description.trim(), volume_m3: dec(c.volume_m3), weight_kg: dec(c.weight_kg) }))
       const { data, error } = await supabase.rpc('save_order', { p_order: payload, p_colli: colliRows })
       if (error) throw error
       const saved = data as Order
@@ -281,9 +282,9 @@ export default function OrderForm() {
             <div className="colli" key={i}>
               <div><label htmlFor={`cq${i}`}>Antall</label><input id={`cq${i}`} type="number" min={1} step={1} className={cls(`cqty${i}`)} value={c.qty} onChange={e => setColliField(i, 'qty', e.target.value)} /></div>
               <div className="d"><label htmlFor={`cd${i}`}>Beskrivelse</label><input id={`cd${i}`} placeholder="Pall, kasse, kolli…" value={c.description} onChange={e => setColliField(i, 'description', e.target.value)} /></div>
-              <div><label htmlFor={`cv${i}`}>Volum m³ <b>*</b></label><input id={`cv${i}`} type="number" min={0} step="0.01" inputMode="decimal" className={cls(`cvolume_m3${i}`)} value={c.volume_m3} onChange={e => setColliField(i, 'volume_m3', e.target.value)} /></div>
-              <div><label htmlFor={`cw${i}`}>Vekt kg <b>*</b></label><input id={`cw${i}`} type="number" min={0} step="0.1" inputMode="decimal" className={cls(`cweight_kg${i}`)} value={c.weight_kg} onChange={e => setColliField(i, 'weight_kg', e.target.value)} /></div>
-              <div className="lt">{q > 1 ? `${num(q * (Number(c.volume_m3) || 0), 2)} m³ · ${num(q * (Number(c.weight_kg) || 0), 1)} kg` : ''}</div>
+              <div><label htmlFor={`cv${i}`}>Volum m³ <b>*</b></label><input id={`cv${i}`} type="text" inputMode="decimal" autoComplete="off" className={cls(`cvolume_m3${i}`)} value={c.volume_m3} onChange={e => setColliField(i, 'volume_m3', e.target.value)} /></div>
+              <div><label htmlFor={`cw${i}`}>Vekt kg <b>*</b></label><input id={`cw${i}`} type="text" inputMode="decimal" autoComplete="off" className={cls(`cweight_kg${i}`)} value={c.weight_kg} onChange={e => setColliField(i, 'weight_kg', e.target.value)} /></div>
+              <div className="lt">{q > 1 ? `${num(q * (dec(c.volume_m3) || 0), 2)} m³ · ${num(q * (dec(c.weight_kg) || 0), 1)} kg` : ''}</div>
               <button type="button" className="x" aria-label="Fjern linje" disabled={colli.length < 2} onClick={() => setColli(cs => cs.filter((_, j) => j !== i))}>×</button>
             </div>
           )
@@ -355,12 +356,12 @@ export default function OrderForm() {
             </select>
           </div>
           <div><label htmlFor="price_customer">Avtalt pris til kunde (NOK eks. mva) <b>*</b></label>
-            <input id="price_customer" type="number" min={0} step={1} inputMode="decimal" className={cls('price_customer')} value={f.price_customer} onChange={e => setFv('price_customer', e.target.value)} /></div>
+            <input id="price_customer" type="text" inputMode="decimal" autoComplete="off" className={cls('price_customer')} value={f.price_customer} onChange={e => setFv('price_customer', e.target.value)} /></div>
           <div><label htmlFor="price_carrier">Avtalt pris til transportør (NOK eks. mva) <b>*</b></label>
-            <input id="price_carrier" type="number" min={0} step={1} inputMode="decimal" className={cls('price_carrier')} value={f.price_carrier} onChange={e => setFv('price_carrier', e.target.value)} /></div>
+            <input id="price_carrier" type="text" inputMode="decimal" autoComplete="off" className={cls('price_carrier')} value={f.price_carrier} onChange={e => setFv('price_carrier', e.target.value)} /></div>
           <label className="chk"><input type="checkbox" checked={vatFree} onChange={e => setVatFree(e.target.checked)} /> Momsfri importfrakt</label>
           <div className={'margin' + (margin != null && margin < 0 ? ' neg' : '')}><label>Margin</label>
-            <strong>{margin == null ? '–' : nok(margin) + (Number(f.price_customer) ? ` · ${num((margin / Number(f.price_customer)) * 100, 1)} %` : '')}</strong></div>
+            <strong>{margin == null ? '–' : nok(margin) + (dec(f.price_customer) ? ` · ${num((margin / dec(f.price_customer)) * 100, 1)} %` : '')}</strong></div>
         </div>
         <div style={{ marginTop: 14 }}><label htmlFor="notes">Beskjed til transportør</label>
           <textarea id="notes" placeholder="Åpningstider, bakløfter, portkode…" value={f.notes} onChange={e => setFv('notes', e.target.value)} /></div>

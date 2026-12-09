@@ -36,10 +36,17 @@ export const nok = (n: number | null | undefined) =>
   new Intl.NumberFormat('nb-NO', { style: 'currency', currency: 'NOK', maximumFractionDigits: 0 }).format(n || 0)
 export const num = (n: number, d = 0) => new Intl.NumberFormat('nb-NO', { maximumFractionDigits: d }).format(n || 0)
 
+// Reads a number typed the Norwegian way: "0,9", "1 250,5" or "0.9". Empty or invalid text gives NaN.
+export const dec = (v: string | number | null | undefined) => {
+  if (typeof v === 'number') return v
+  const t = String(v ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.')
+  return t === '' || !/^-?\d*\.?\d+$|^-?\d+\.$/.test(t) ? NaN : Number(t)
+}
+
 export const totals = (list: Colli[] = []) =>
   list.reduce((a, c) => {
-    const q = Number(c.qty) || 0
-    a.n += q; a.v += q * (Number(c.volume_m3) || 0); a.w += q * (Number(c.weight_kg) || 0)
+    const q = dec(c.qty) || 0
+    a.n += q; a.v += q * (dec(c.volume_m3) || 0); a.w += q * (dec(c.weight_kg) || 0)
     return a
   }, { n: 0, v: 0, w: 0 })
 
