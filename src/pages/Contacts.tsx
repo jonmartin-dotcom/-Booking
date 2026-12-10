@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import { PARTY_FIELDS, errText } from '../lib/format'
-import type { Contact } from '../lib/types'
+import type { Contact, Profile } from '../lib/types'
+import { inviteUrl } from '../lib/invite'
 import { Dialog, Field, useConfirm } from '../ui'
 
 type Def = { key: keyof Omit<Contact, 'id'>; label: string; span: number; type?: string; required?: boolean }
@@ -68,6 +69,7 @@ export default function Contacts() {
           <div className="grid">{PARTY_FIELDS.map(input)}</div>
           <h3 style={{ fontSize: 17, margin: '18px 0 8px' }}>Fakturainformasjon</h3>
           <div className="grid">{INVOICE.map(input)}</div>
+          {edit.c && <PortalInvite contact={edit.c} />}
           <p className="msg err">{msg}</p>
           <div className="row">
             {edit.c && <button type="button" className="ghost" onClick={del}>Slett firma</button>}
@@ -96,6 +98,55 @@ export default function Contacts() {
         </table>
       </div>
       {!list.length && <div className="empty">{loading ? 'Laster…' : contacts.length ? 'Ingen firmaer passer søket.' : 'Ingen firmaer ennå. De lagres her automatisk når du booker en ordre, eller du kan legge dem inn nå.'}</div>}
+    </div>
+  )
+}
+
+// Kundeportal: invitasjonslenke for firmaet og brukerne som allerede er koblet til det
+function PortalInvite({ contact }: { contact: Contact }) {
+  const [token, setToken] = useState<string | null | undefined>(undefined)
+  const [users, setUsers] = useState<Profile[]>([])
+  const [note, setNote] = useState('')
+  const load = async () => {
+    const [i, u] = await Promise.all([
+      supabase.from('customer_invites').select('token').eq('contact_id', contact.id).is('revoked_at', null).order('created_at', { ascending: false }).limit(1),
+      supabase.from('profiles').select('*').eq('contact_id', contact.id).eq('role', 'customer').order('created_at'),
+    ])
+    if (i.error) { setNote('Kundeportalen er ikke satt opp i databasen ennå (kjør kundeportal-SQL-en).'); setToken(null); return }
+    setToken(i.data?.[0]?.token ?? null)
+    setUsers((u.data as Profile[]) ?? [])
+  }
+  useEffect(() => { load() }, [contact.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function create() {
+    // Én aktiv lenke per firma: en ny lenke stopper den gamle
+    await supabase.from('customer_invites').update({ revoked_at: new Date().toISOString() }).eq('contact_id', contact.id).is('revoked_at', null)
+    const { error } = await supabase.from('customer_invites').insert({ contact_id: contact.id })
+    setNote(error ? 'Kunne ikke lage lenke: ' + errText(error) : 'Ny lenke er laget. Kopier den og send den til kunden.')
+    load()
+  }
+  async function stop() {
+    await supabase.from('customer_invites').update({ revoked_at: new Date().toISOString() }).eq('contact_id', contact.id).is('revoked_at', null)
+    setNote('Lenken virker ikke lenger. Brukere som allerede er registrert beholder tilgangen (fjern den under Brukere).')
+    load()
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(inviteUrl(token!)); setNote('Lenken er kopiert.') }
+    catch { setNote('Kunne ikke kopiere. Marker lenken og kopier den selv.') }
+  }
+
+  return (
+    <div style={{ marginTop: 18 }}>
+      <h3 style={{ fontSize: 17, margin: '0 0 8px' }}>Kundeportal</h3>
+      <p className="note" style={{ marginTop: 0 }}>Send lenken til kunden. Den som registrerer seg via lenken blir koblet til {contact.company} og kan bestille og følge firmaets ordrer. Lenken kan brukes av flere i firmaet.</p>
+      {token && <input readOnly aria-label="Invitasjonslenke" value={inviteUrl(token)} onFocus={e => e.target.select()} />}
+      <div className="row" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
+        {token && <button type="button" className="pri" onClick={copy}>Kopier lenke</button>}
+        {token !== undefined && <button type="button" onClick={create}>{token ? 'Lag ny lenke' : 'Lag invitasjonslenke'}</button>}
+        {token && <button type="button" className="ghost" onClick={stop}>Stopp lenken</button>}
+      </div>
+      {users.length > 0 && <p className="note">Brukere i portalen: {users.map(u => u.full_name ? `${u.full_name} (${u.email})` : u.email).join(', ')}</p>}
+      {note && <p className="msg good" style={{ margin: '6px 0 0' }}>{note}</p>}
     </div>
   )
 }

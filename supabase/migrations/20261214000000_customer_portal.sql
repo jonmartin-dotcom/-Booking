@@ -158,3 +158,65 @@ create policy "customer read documents" on storage.objects for select to authent
 drop policy if exists "customer upload documents" on storage.objects;
 create policy "customer upload documents" on storage.objects for insert to authenticated
   with check (bucket_id = 'documents' and public.customer_has_order((storage.foldername(name))[1]));
+
+-- ---------------------------------------------------------------------------
+-- Invitasjonslenke per kunde: kontoret lager en lenke på firmaet i kontaktboken. Den som registrerer
+-- seg via lenken blir kundebruker for det firmaet med en gang, uten å skrive inn firmainformasjon.
+-- Lenken kan brukes av flere i samme firma til kontoret stopper den eller lager en ny.
+-- ---------------------------------------------------------------------------
+create table if not exists public.customer_invites (
+  token text primary key default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  contact_id uuid not null references public.contacts (id) on delete cascade,
+  created_by uuid references public.profiles (id) on delete set null default auth.uid(),
+  created_at timestamptz not null default now(),
+  revoked_at timestamptz
+);
+create index if not exists customer_invites_contact_idx on public.customer_invites (contact_id);
+alter table public.customer_invites enable row level security;
+drop policy if exists "staff all" on public.customer_invites;
+create policy "staff all" on public.customer_invites for all to authenticated using (public.is_staff()) with check (public.is_staff());
+grant select, insert, update, delete on public.customer_invites to authenticated;
+
+-- Firmanavnet til en gyldig lenke, så registreringssiden kan vise «Registrer bruker for …».
+-- Kan kalles uten innlogging, men gir bare navnet og bare med riktig kode.
+create or replace function public.invite_info(p_token text) returns text
+language sql stable security definer set search_path = public as $$
+  select c.company from public.customer_invites i join public.contacts c on c.id = i.contact_id
+  where i.token = p_token and i.revoked_at is null;
+$$;
+revoke execute on function public.invite_info(text) from public;
+grant execute on function public.invite_info(text) to anon, authenticated;
+
+-- Nye brukere: med gyldig invitasjonskode blir de kundebruker for firmaet. Ellers som før:
+-- første bruker blir administrator, de neste venter på tilgang.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  inv uuid;
+begin
+  select contact_id into inv from public.customer_invites
+  where token = new.raw_user_meta_data ->> 'invite' and revoked_at is null;
+  insert into public.profiles (id, email, full_name, role, contact_id)
+  values (
+    new.id, coalesce(new.email, ''),
+    coalesce(new.raw_user_meta_data ->> 'full_name', split_part(new.email, '@', 1)),
+    case when inv is not null then 'customer' when exists (select 1 from public.profiles) then 'pending' else 'admin' end,
+    inv
+  );
+  return new;
+end $$;
+
+-- En innlogget bruker som venter på tilgang, og som åpner en invitasjonslenke, blir kundebruker for firmaet.
+-- Gjelder bare brukere uten rolle, så ansatte og sjåfører endres aldri.
+create or replace function public.accept_invite(p_token text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  inv uuid;
+begin
+  select contact_id into inv from public.customer_invites where token = p_token and revoked_at is null;
+  if inv is null then return false; end if;
+  update public.profiles set role = 'customer', contact_id = inv where id = auth.uid() and role = 'pending';
+  return found;
+end $$;
+revoke execute on function public.accept_invite(text) from anon, public;
+grant execute on function public.accept_invite(text) to authenticated;

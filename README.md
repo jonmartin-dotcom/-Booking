@@ -170,7 +170,10 @@ Kunder logger inn på samme nettadresse som bookingsystemet. En bruker med rolle
 
 **Oppsett (én gang):** kjør [`supabase/migrations/20261214000000_customer_portal.sql`](supabase/migrations/20261214000000_customer_portal.sql) i Supabase SQL Editor.
 
-**Ny kundebruker:**
-1. Kunden må finnes i **Kontakter** (firmaet ordrene skal tilhøre).
-2. Kunden åpner nettsiden og klikker **Opprett konto**, eller du oppretter brukeren i Supabase under **Authentication → Users → Add user** (eller **Invite user** for å sende invitasjon på e-post).
-3. Under **Brukere** gir du kontoen rollen **Kunde** og velger firmaet i kolonnen til høyre. Flere brukere kan kobles til samme firma, og de ser da hverandres ordrer.
+**Ny kundebruker med invitasjonslenke (enklest):**
+1. Åpne firmaet i **Kontakter** og klikk **Lag invitasjonslenke** under Kundeportal, deretter **Kopier lenke**.
+2. Send lenken til kunden (e-post, SMS). Kunden ser «Du er invitert til kundeportalen for …», fyller inn navn, e-post og passord, og er koblet til firmaet med en gang. Firmainformasjonen hentes fra kontaktboken.
+3. Lenken kan brukes av flere i samme firma. **Lag ny lenke** gjør den gamle ugyldig, og **Stopp lenken** stenger den. Brukere som allerede er registrert beholder tilgangen til du endrer rollen under **Brukere**.
+4. Har kunden allerede en konto som venter på tilgang, kan hen åpne lenken og logge inn, så kobles kontoen til firmaet.
+
+**Ny kundebruker uten lenke:** kunden klikker **Opprett konto** (eller du oppretter brukeren i Supabase under **Authentication → Users → Add user**). Under **Brukere** gir du kontoen rollen **Kunde** og velger firmaet. Flere brukere kan kobles til samme firma, og de ser da hverandres ordrer.
