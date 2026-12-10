@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
-import { PARTY_FIELDS, STATUSES, emptyParty, statusLabel, errText, fileSize, nok, num, pickParty, totals } from '../lib/format'
+import { PARTY_FIELDS, STATUSES, dimVolume, emptyParty, statusLabel, errText, fileSize, loadMeters, nok, num, pickParty, totals } from '../lib/format'
 import type { Colli, Contact, Doc, Order, Party, Status } from '../lib/types'
 import { Field, useConfirm } from '../ui'
 import { CarrierDialog } from './Carriers'
 
 type Side = 's' | 'r'
-const blankColli = (): Colli => ({ qty: 1, description: '', volume_m3: '', weight_kg: '' })
+const blankColli = (): Colli => ({ qty: 1, description: '', length_cm: '', width_cm: '', height_cm: '', volume_m3: '', weight_kg: '' })
+const DIMS = ['length_cm', 'width_cm', 'height_cm'] as const
+const optNum = (v: unknown) => (v === '' || v == null ? null : Number(v))
 const key = (s: string) => s.trim().toLowerCase()
 
 export default function OrderForm() {
@@ -47,7 +49,7 @@ export default function OrderForm() {
     setParty({ s: pickParty(o?.sender), r: pickParty(o?.receiver) })
     setPick({ s: o?.sender_contact_id ?? '', r: o?.receiver_contact_id ?? '' })
     setSave({ s: true, r: true })
-    setColli(o?.order_colli?.length ? o.order_colli.map(c => ({ ...c })) : [blankColli()])
+    setColli(o?.order_colli?.length ? o.order_colli.map(c => ({ ...c, length_cm: c.length_cm ?? '', width_cm: c.width_cm ?? '', height_cm: c.height_cm ?? '' })) : [blankColli()])
     setF({
       pickup_date: o?.pickup_date ?? '', delivery_date: o?.delivery_date ?? '', promised_date: o?.promised_date ?? '',
       bill_to: o?.bill_to ?? 'sender', status: o?.status ?? 'booked', carrier_id: o?.carrier_id ?? '',
@@ -96,7 +98,16 @@ export default function OrderForm() {
     setBad(b => new Set([...b].filter(x => !x.startsWith(side))))
   }
   const setFv = (k: keyof typeof f, v: string) => { setF(x => ({ ...x, [k]: v })); clearBad(k) }
-  const setColliField = (i: number, k: keyof Colli, v: string) => { setColli(cs => cs.map((c, j) => (j === i ? { ...c, [k]: v } : c))); clearBad(`c${k}${i}`) }
+  const setColliField = (i: number, k: keyof Colli, v: string) => {
+    setColli(cs => cs.map((c, j) => {
+      if (j !== i) return c
+      const n = { ...c, [k]: v }
+      // Når lengde, bredde og høyde er fylt ut, regnes volumet ut automatisk (kan overstyres etterpå)
+      if ((DIMS as readonly string[]).includes(k)) { const vol = dimVolume(n); if (vol != null) n.volume_m3 = String(vol) }
+      return n
+    }))
+    clearBad(`c${k}${i}`); if ((DIMS as readonly string[]).includes(k)) clearBad(`cvolume_m3${i}`)
+  }
 
   const t = totals(colli)
   const margin = f.price_customer !== '' && f.price_carrier !== '' ? Number(f.price_customer) - Number(f.price_carrier) : null
@@ -106,7 +117,8 @@ export default function OrderForm() {
     for (const side of ['s', 'r'] as Side[]) for (const pf of PARTY_FIELDS) if (pf.required && !party[side][pf.key].trim()) b.add(side + pf.key)
     colli.forEach((c, i) => {
       if (!(Number(c.qty) >= 1)) b.add(`cqty${i}`)
-      for (const k of ['volume_m3', 'weight_kg'] as const) if (c[k] === '' || Number(c[k]) < 0) b.add(`c${k}${i}`)
+      if (c.weight_kg === '' || Number(c.weight_kg) < 0) b.add(`cweight_kg${i}`)
+      for (const k of ['volume_m3', ...DIMS] as const) if (c[k] !== '' && c[k] != null && !(Number(c[k]) >= 0)) b.add(`c${k}${i}`)
     })
     if (f.bill_to === 'payer' && !payerId) b.add('payer')
     for (const k of ['carrier_id', 'price_customer', 'price_carrier'] as const) if (f[k] === '' && !(k === 'carrier_id' && driverId)) b.add(k)
@@ -158,7 +170,7 @@ export default function OrderForm() {
       let status = f.status
       if (status === 'booked' && (driverId || (!editing && f.carrier_id))) status = 'assigned'
       const payload = { id: editing?.id ?? '', ...f, status, sender: party.s, receiver: party.r, sender_contact_id: sId ?? '', receiver_contact_id: rId ?? '' }
-      const colliRows = colli.map(c => ({ qty: Number(c.qty), description: c.description.trim(), volume_m3: Number(c.volume_m3), weight_kg: Number(c.weight_kg) }))
+      const colliRows = colli.map(c => ({ qty: Number(c.qty), description: c.description.trim(), volume_m3: Number(c.volume_m3) || 0, weight_kg: Number(c.weight_kg), length_cm: optNum(c.length_cm), width_cm: optNum(c.width_cm), height_cm: optNum(c.height_cm) }))
       const { data, error } = await supabase.rpc('save_order', { p_order: payload, p_colli: colliRows })
       if (error) throw error
       const saved = data as Order
@@ -288,23 +300,29 @@ export default function OrderForm() {
       </div>
 
       <div className="sheet">
-        <h2>Gods <small>Volum og vekt er per kolli</small></h2>
+        <h2>Gods <small>Mål, volum og vekt er per kolli. Fyll inn L × B × H, så regnes volum og lastemeter ut.</small></h2>
         {colli.map((c, i) => {
           const q = Number(c.qty) || 0
           return (
             <div className="colli" key={i}>
               <div><label htmlFor={`cq${i}`}>Antall</label><input id={`cq${i}`} type="number" min={1} step={1} className={cls(`cqty${i}`)} value={c.qty} onChange={e => setColliField(i, 'qty', e.target.value)} /></div>
               <div className="d"><label htmlFor={`cd${i}`}>Beskrivelse</label><input id={`cd${i}`} placeholder="Pall, kasse, kolli…" value={c.description} onChange={e => setColliField(i, 'description', e.target.value)} /></div>
-              <div><label htmlFor={`cv${i}`}>Volum m³ <b>*</b></label><input id={`cv${i}`} type="number" min={0} step="0.01" inputMode="decimal" className={cls(`cvolume_m3${i}`)} value={c.volume_m3} onChange={e => setColliField(i, 'volume_m3', e.target.value)} /></div>
-              <div><label htmlFor={`cw${i}`}>Vekt kg <b>*</b></label><input id={`cw${i}`} type="number" min={0} step="0.1" inputMode="decimal" className={cls(`cweight_kg${i}`)} value={c.weight_kg} onChange={e => setColliField(i, 'weight_kg', e.target.value)} /></div>
-              <div className="lt">{q > 1 ? `${num(q * (Number(c.volume_m3) || 0), 2)} m³ · ${num(q * (Number(c.weight_kg) || 0), 1)} kg` : ''}</div>
+              {DIMS.map((k, n) => (
+                <div key={k} className="dm"><label htmlFor={`c${k}${i}`}>{['L', 'B', 'H'][n]} cm</label><input id={`c${k}${i}`} type="number" min={0} step="1" inputMode="decimal" className={cls(`c${k}${i}`)} value={c[k] ?? ''} onChange={e => setColliField(i, k, e.target.value)} /></div>
+              ))}
+              <div className="vw"><label htmlFor={`cv${i}`}>Volum m³</label><input id={`cv${i}`} type="number" min={0} step="0.01" inputMode="decimal" className={cls(`cvolume_m3${i}`)} value={c.volume_m3} onChange={e => setColliField(i, 'volume_m3', e.target.value)} /></div>
+              <div className="vw"><label htmlFor={`cw${i}`}>Vekt kg <b>*</b></label><input id={`cw${i}`} type="number" min={0} step="0.1" inputMode="decimal" className={cls(`cweight_kg${i}`)} value={c.weight_kg} onChange={e => setColliField(i, 'weight_kg', e.target.value)} /></div>
+              <div className="lt">{[
+                q > 1 ? `${num(q * (Number(c.volume_m3) || 0), 2)} m³ · ${num(q * (Number(c.weight_kg) || 0), 1)} kg` : '',
+                loadMeters(c) ? `${num(q * loadMeters(c), 2)} ldm` : '',
+              ].filter(Boolean).join(' · ')}</div>
               <button type="button" className="x" aria-label="Fjern linje" disabled={colli.length < 2} onClick={() => setColli(cs => cs.filter((_, j) => j !== i))}>×</button>
             </div>
           )
         })}
         <button type="button" className="ghost" onClick={() => setColli(cs => [...cs, blankColli()])}>+ Legg til kollilinje</button>
         <div className="sum">
-          <div><span>Kolli</span>{num(t.n)}</div><div><span>Totalt volum</span>{num(t.v, 2)} m³</div><div><span>Total vekt</span>{num(t.w, 1)} kg</div>
+          <div><span>Kolli</span>{num(t.n)}</div><div><span>Totalt volum</span>{num(t.v, 2)} m³</div><div><span>Lastemeter</span>{num(t.ldm, 2)} ldm</div><div><span>Total vekt</span>{num(t.w, 1)} kg</div>
         </div>
       </div>
 
