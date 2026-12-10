@@ -1,6 +1,6 @@
 // Importfil for PowerOffice Go (Standardimport → ordreimport), .xlsx.
 // Format: cellen A1 er "[Orders]", rad 2 er kolonnenavnene. For hver faktura kommer først en hoderad
-// med OrderNo, OrderDate, CustomerNo og DepartmentCode. Så kommer hvert oppdrag som en prislinje
+// med OrderNo, OrderDate, CustomerNo og DepartmentCode (OrderNo og OrderDate gjentas på alle linjer). Så kommer hvert oppdrag som en prislinje
 // (ordre, dato, kolli, vekt) fulgt av tekstlinjer med avsender, mottaker og referanse, slik
 // transportørenes egne fakturaer viser det. Tekstlinjer har ingen produktkode.
 // Produktene (FRAKT og FRAKT-IMPORT for momsfri importfrakt) opprettes av PowerOffice ved første import
@@ -54,10 +54,13 @@ export function orderLines(o: InvoiceOrder) {
 export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, today = new Date()) {
   const rows: (string | number | null)[][] = [['[Orders]'], COLUMNS]
   const row = (v: Record<string, string | number | null | undefined>) => COLUMNS.map(c => v[c] ?? null)
+  // PowerOffice krever OrderNo og OrderDate på hver linje (filbeskrivelsen merker begge som påkrevd,
+  // og eksempelfilen deres gjentar datoen på alle linjene i ordren).
+  const orderDate = ddmmyyyy(today)
   for (const inv of invoices) {
     rows.push(row({
       OrderNo: inv.doc_no,
-      OrderDate: ddmmyyyy(today),
+      OrderDate: orderDate,
       CustomerNo: Number(inv.customer_no),
       DepartmentCode: s.departmentCode || null,
       Reference: inv.orders.length === 1 ? inv.orders[0].order_no : null,
@@ -67,6 +70,7 @@ export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, tod
       const l = orderLines(o)
       rows.push(row({
         OrderNo: inv.doc_no,
+        OrderDate: orderDate,
         ProductCode: o.vat_free ? (s.vatFreeProductCode?.trim() || DEFAULT_VAT_FREE_PRODUCT) : (s.productCode.trim() || DEFAULT_PRODUCT),
         ProductName: o.vat_free ? 'Frakt import, momsfri' : 'Frakt',
         ProductType: 2,
@@ -75,7 +79,7 @@ export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, tod
         OrderLineUnitPrice: Number(o.price),
         SortOrder: ++sort,
       }))
-      for (const t of l.text) rows.push(row({ OrderNo: inv.doc_no, Description: t, SortOrder: ++sort }))
+      for (const t of l.text) rows.push(row({ OrderNo: inv.doc_no, OrderDate: orderDate, Description: t, SortOrder: ++sort }))
     }
   }
   return rows
