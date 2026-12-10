@@ -43,12 +43,28 @@ export const dec = (v: string | number | null | undefined) => {
   return t === '' || !/^-?\d*\.?\d+$|^-?\d+\.$/.test(t) ? NaN : Number(t)
 }
 
+// Bredden på en trailer/bil i meter. Lastemeter = lengde × bredde / 2,4 (gods stables ikke).
+export const LOAD_WIDTH_M = 2.4
+const cm = (x: unknown) => (x === '' || x == null ? 0 : dec(x as string | number) || 0)
+/** Volum i m³ for ett kolli ut fra L × B × H i cm, eller null hvis et mål mangler */
+export const dimVolume = (c: Colli) => {
+  const l = cm(c.length_cm), b = cm(c.width_cm), h = cm(c.height_cm)
+  return l > 0 && b > 0 && h > 0 ? Math.round(l * b * h / 1000) / 1000 : null
+}
+/** Lastemeter for ett kolli ut fra L × B i cm (0 hvis et mål mangler) */
+export const loadMeters = (c: Colli) => {
+  const l = cm(c.length_cm), b = cm(c.width_cm)
+  return l > 0 && b > 0 ? (l / 100) * (b / 100) / LOAD_WIDTH_M : 0
+}
+export const dimText = (c: Colli) =>
+  cm(c.length_cm) && cm(c.width_cm) && cm(c.height_cm) ? `${num(cm(c.length_cm))}×${num(cm(c.width_cm))}×${num(cm(c.height_cm))} cm` : ''
+
 export const totals = (list: Colli[] = []) =>
   list.reduce((a, c) => {
     const q = dec(c.qty) || 0
-    a.n += q; a.v += q * (dec(c.volume_m3) || 0); a.w += q * (dec(c.weight_kg) || 0)
+    a.n += q; a.v += q * (dec(c.volume_m3) || 0); a.w += q * (dec(c.weight_kg) || 0); a.ldm += q * loadMeters(c)
     return a
-  }, { n: 0, v: 0, w: 0 })
+  }, { n: 0, v: 0, w: 0, ldm: 0 })
 
 export const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -68,3 +84,7 @@ export const fileSize = (b: number) => (b > 1048576 ? num(b / 1048576, 1) + ' MB
 export const mayInvoice = (p: Profile) => p.role === 'admin' || (p.role === 'broker' && !!p.can_invoice)
 export const fmtDate = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? s + 'T12:00' : s).toLocaleDateString('nb-NO') : '')
 export const errText = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e))
+
+// Kunden som betaler frakten: avsender, mottaker eller en egen fraktbetaler
+export const billToId = (o: { bill_to: string; sender_contact_id: string | null; receiver_contact_id: string | null; payer_contact_id?: string | null }) =>
+  (o.bill_to === 'receiver' ? o.receiver_contact_id : o.bill_to === 'payer' ? o.payer_contact_id : o.sender_contact_id) ?? ''

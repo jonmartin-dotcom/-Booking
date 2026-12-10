@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { errText, fmtDay, iso, num, statusLabel, totals } from '../lib/format'
+import { dimText, errText, fmtDay, iso, num, statusLabel, totals } from '../lib/format'
 import type { DriverDoc, DriverOrder, Party, Profile } from '../lib/types'
 import { useConfirm } from '../ui'
 import { DeliverSheet, DeviationSheet, PickupSheet } from './Report'
 import { allJobs, discard, onQueueChange, startAutoFlush, type Job } from './queue'
+import { fmtWindow } from '../lib/route'
+
+// Order and time window the office planned for each stop: key «order id|pickup» or «order id|delivery»
+type RouteStop = { order_id: string; kind: 'pickup' | 'delivery'; day: string; seq: number; window_from: string | null; window_to: string | null }
+type RouteMap = Record<string, RouteStop>
+const nextKind = (o: DriverOrder) => (o.status === 'picked_up' ? 'delivery' : 'pickup')
+// The planned stop counts only while it is for the day the step happens
+const planned = (r: RouteMap, o: DriverOrder, kind: 'pickup' | 'delivery') => {
+  const x = r[o.id + '|' + kind]
+  const d = kind === 'pickup' ? o.pickup_date : o.delivery_date || o.promised_date
+  return x && x.day === d ? x : undefined
+}
 
 const DONE = new Set(['delivered', 'ready_to_invoice', 'invoiced'])
 const isDone = (o: DriverOrder) => DONE.has(o.status)
@@ -31,9 +43,20 @@ export default function DriverApp({ profile, email }: { profile: Profile; email:
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [jobs, setJobs] = useState<Job[]>([])
+  const [route, setRoute] = useState<RouteMap>({})
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('driver_orders').select('*')
+    const [{ data, error }, rs] = await Promise.all([
+      supabase.from('driver_orders').select('*'),
+      supabase.from('driver_route_stops').select('*'),
+    ])
+    // Route plan is optional: older databases without it still show the list
+    if (!rs.error) {
+      const m: RouteMap = {}
+      for (const r of rs.data as RouteStop[]) m[r.order_id + '|' + r.kind] = r
+      setRoute(m)
+      try { localStorage.setItem('driver-route', JSON.stringify(m)) } catch { /* full */ }
+    }
     if (error) setErr(navigator.onLine ? errText(error) : 'Ingen nett. Viser sist hentede oppdrag.')
     else {
       setErr(''); setOrders(data as DriverOrder[])
@@ -45,6 +68,7 @@ export default function DriverApp({ profile, email }: { profile: Profile; email:
   // Show the last list straight away (also without network), then refresh
   useEffect(() => {
     try { const c = localStorage.getItem('driver-orders'); if (c) { setOrders(JSON.parse(c)); setLoading(false) } } catch { /* ignore */ }
+    try { const r = localStorage.getItem('driver-route'); if (r) setRoute(JSON.parse(r)) } catch { /* ignore */ }
   }, [])
 
   // Outbox: keep sending saved reports, and reload when something has gone through
@@ -98,17 +122,21 @@ export default function DriverApp({ profile, email }: { profile: Profile; email:
           <button type="button" className="ghost" onClick={() => discard(j.id)}>Fjern</button></p>
       ))}
       <Routes>
-        <Route path="/" element={<List orders={shown} loading={loading} reload={load} />} />
-        <Route path="/oppdrag/:id" element={<Detail orders={shown} loading={loading} reload={load} />} />
+        <Route path="/" element={<List orders={shown} route={route} loading={loading} reload={load} />} />
+        <Route path="/oppdrag/:id" element={<Detail orders={shown} route={route} loading={loading} reload={load} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   )
 }
 
-function List({ orders, loading, reload }: { orders: DriverOrder[]; loading: boolean; reload: () => Promise<void> }) {
+function List({ orders, route, loading, reload }: { orders: DriverOrder[]; route: RouteMap; loading: boolean; reload: () => Promise<void> }) {
   const [tab, setTab] = useState<'active' | 'done'>('active')
-  const active = useMemo(() => orders.filter(o => !isDone(o)).sort((a, b) => (nextDate(a) || '9999').localeCompare(nextDate(b) || '9999') || a.order_no.localeCompare(b.order_no)), [orders])
+  // Within a day: the order the office planned, then the rest
+  const seq = (o: DriverOrder) => planned(route, o, nextKind(o))?.seq ?? 9999
+  const active = useMemo(() => orders.filter(o => !isDone(o)).sort((a, b) => (nextDate(a) || '9999').localeCompare(nextDate(b) || '9999') || seq(a) - seq(b) || a.order_no.localeCompare(b.order_no)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orders, route])
   const done = useMemo(() => orders.filter(isDone).sort((a, b) => (b.delivered_at ?? '').localeCompare(a.delivered_at ?? '')).slice(0, 50), [orders])
 
   const groups: [string, DriverOrder[]][] = []
@@ -128,7 +156,7 @@ function List({ orders, loading, reload }: { orders: DriverOrder[]; loading: boo
       {tab === 'active' && groups.map(([title, list]) => (
         <section key={title}>
           <h2 className={'drv-day' + (title === 'Forsinket' ? ' late' : '')}>{title}</h2>
-          {list.map(o => <OrderCard key={o.id} o={o} />)}
+          {list.map(o => <OrderCard key={o.id} o={o} stop={planned(route, o, nextKind(o))} />)}
         </section>
       ))}
       {tab === 'done' && done.map(o => <OrderCard key={o.id} o={o} />)}
@@ -139,7 +167,7 @@ function List({ orders, loading, reload }: { orders: DriverOrder[]; loading: boo
   )
 }
 
-function OrderCard({ o }: { o: DriverOrder }) {
+function OrderCard({ o, stop }: { o: DriverOrder; stop?: RouteStop }) {
   const t = totals(o.colli)
   const next = pickedUp(o) ? o.receiver : o.sender
   return (
@@ -148,6 +176,7 @@ function OrderCard({ o }: { o: DriverOrder }) {
         <span className="tag">{isDone(o) ? 'Levert' : pickedUp(o) ? 'Skal leveres' : 'Skal hentes'}</span>
         <strong>{o.order_no}</strong>
       </div>
+      {stop && !isDone(o) && <small className="drv-when">Stopp {stop.seq + 1}{stop.window_from ? ` · ca. ${fmtWindow(stop.window_from, stop.window_to)}` : ''}</small>}
       <div className="drv-card-co">{next?.company}</div>
       <div className="drv-card-addr">{oneLine(next)}</div>
       <small>{o.sender?.city} → {o.receiver?.city} · {num(t.n)} kolli · {num(t.w, 1)} kg</small>
@@ -158,7 +187,7 @@ function OrderCard({ o }: { o: DriverOrder }) {
   )
 }
 
-function Stop({ kind, p, date, at }: { kind: 'P' | 'D'; p: Party; date: string | null; at: string | null }) {
+function Stop({ kind, p, date, at, stop }: { kind: 'P' | 'D'; p: Party; date: string | null; at: string | null; stop?: RouteStop }) {
   const q = encodeURIComponent(oneLine(p) || p.company)
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
   return (
@@ -166,6 +195,7 @@ function Stop({ kind, p, date, at }: { kind: 'P' | 'D'; p: Party; date: string |
       <span className="tag">{kind === 'P' ? 'Henting' : 'Levering'}{date ? ' · ' + fmtDay(date) : ''}</span>
       <h3>{p.company}</h3>
       <p>{oneLine(p)}</p>
+      {stop?.window_from && !at && <p className="drv-when">Stopp {stop.seq + 1} · tidsvindu {fmtWindow(stop.window_from, stop.window_to)}</p>}
       {p.contact_person && <p className="drv-mute">Kontakt: {p.contact_person}</p>}
       {p.reference && <p className="drv-mute">Referanse: {p.reference}</p>}
       {at && <p className="drv-ok">{kind === 'P' ? 'Hentet' : 'Levert'} {fmtTime(at)}</p>}
@@ -178,7 +208,7 @@ function Stop({ kind, p, date, at }: { kind: 'P' | 'D'; p: Party; date: string |
   )
 }
 
-function Detail({ orders, loading, reload }: { orders: DriverOrder[]; loading: boolean; reload: () => Promise<void> }) {
+function Detail({ orders, route, loading, reload }: { orders: DriverOrder[]; route: RouteMap; loading: boolean; reload: () => Promise<void> }) {
   const { id } = useParams()
   const nav = useNavigate()
   const o = orders.find(x => x.id === id)
@@ -227,13 +257,13 @@ function Detail({ orders, loading, reload }: { orders: DriverOrder[]; loading: b
       {msg && <p className="msg good">{msg}</p>}
       {o.deviation && !isDone(o) && <section className="drv-box drv-devbox"><h3>Avvik meldt <small>{fmtTime(o.deviation_at)}</small></h3><p>{o.deviation}</p></section>}
 
-      <Stop kind="P" p={o.sender} date={o.pickup_date} at={o.picked_up_at} />
-      <Stop kind="D" p={o.receiver} date={o.delivery_date || o.promised_date} at={o.delivered_at} />
+      <Stop kind="P" p={o.sender} date={o.pickup_date} at={o.picked_up_at} stop={planned(route, o, 'pickup')} />
+      <Stop kind="D" p={o.receiver} date={o.delivery_date || o.promised_date} at={o.delivered_at} stop={planned(route, o, 'delivery')} />
 
       <section className="drv-box">
-        <h3>Gods <small>{num(t.n)} kolli · {num(t.v, 2)} m³ · {num(t.w, 1)} kg</small></h3>
+        <h3>Gods <small>{num(t.n)} kolli · {num(t.v, 2)} m³{t.ldm ? ` · ${num(t.ldm, 2)} ldm` : ''} · {num(t.w, 1)} kg</small></h3>
         <ul className="drv-colli">
-          {o.colli.map((c, i) => <li key={i}><strong>{num(Number(c.qty))} ×</strong> {c.description || 'Kolli'} <small>{num(Number(c.weight_kg), 1)} kg · {num(Number(c.volume_m3), 2)} m³ per stk</small></li>)}
+          {o.colli.map((c, i) => <li key={i}><strong>{num(Number(c.qty))} ×</strong> {c.description || 'Kolli'} <small>{[dimText(c), `${num(Number(c.weight_kg), 1)} kg`, `${num(Number(c.volume_m3), 2)} m³`].filter(Boolean).join(' · ')} per stk</small></li>)}
         </ul>
       </section>
 

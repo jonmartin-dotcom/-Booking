@@ -4,9 +4,9 @@ import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import { errText, fmtDay, iso, isoWeek, monday, num, totals } from '../lib/format'
 import type { Order } from '../lib/types'
+import { PlanTabs, isDone as done } from './Done'
 
 type Kind = 'P' | 'D'
-const done = (o: Order) => o.status === 'delivered' || o.status === 'ready_to_invoice' || o.status === 'invoiced'
 
 export default function Planning() {
   const { orders, carriers, drivers, refresh } = useData()
@@ -17,8 +17,10 @@ export default function Planning() {
 
   const today = iso(new Date())
   const days = [...Array(7)].map((_, i) => { const d = new Date(week); d.setDate(d.getDate() + i); return iso(d) })
-  const live = orders.filter(o => o.status !== 'cancelled')
-  const unscheduled = live.filter(o => !o.pickup_date && !done(o))
+  // Finished jobs leave the board and are listed under «Oppdrag utført»
+  const live = orders.filter(o => o.status !== 'cancelled' && !done(o))
+  const unscheduled = live.filter(o => !o.pickup_date)
+  const doneCount = orders.filter(done).length
   const carrierName = (id: string | null) => carriers.find(c => c.id === id)?.name ?? 'Ingen transportør'
   const driverName = (id: string | null | undefined) => { const d = drivers.find(x => x.id === id); return d ? d.full_name || d.email : '' }
 
@@ -43,7 +45,7 @@ export default function Planning() {
     const planned = o.delivery_date || o.promised_date
     const late = o.promised_date && planned && planned > o.promised_date
     return (
-      <div key={kind + o.id + (o.promised_date ?? '')} className={`card ${kind}${done(o) ? ' done' : ''}`} draggable
+      <div key={kind + o.id + (o.promised_date ?? '')} className={`card ${kind}`} draggable
         onDragStart={e => e.dataTransfer.setData('text/plain', `${o.id}|${kind}`)}
         onClick={e => { if (!(e.target as HTMLElement).closest('label, select')) nav(`/ordre/${o.id}`) }}>
         <span className="tag">{kind === 'P' ? 'Henting' : 'Levering'}</span> · <strong>{o.order_no}</strong>
@@ -52,7 +54,7 @@ export default function Planning() {
         <small>{driverName(o.driver_id) || carrierName(o.carrier_id)} · {num(t.n)} kolli · {num(t.w, 1)} kg</small>
         {late && <small className="late">Planlagt {fmtDay(planned)}, etter lovet dato</small>}
         {o.deviation && <small className="dev-flag">Avvik: {o.deviation}</small>}
-        {drivers.length > 0 && !done(o) && (
+        {drivers.length > 0 && (
           <label>Sjåfør
             <select value={o.driver_id ?? ''} onChange={e => {
               const v = e.target.value || null
@@ -82,13 +84,14 @@ export default function Planning() {
     <div className="sheet">
       <h2>
         <span>Planlegging <small>Uke {isoWeek(week)} · {fmtDay(days[0])} – {fmtDay(days[6])}</small></span>
+        <PlanTabs doneCount={doneCount} />
         <span className="tools" style={{ margin: 0 }}>
           <button type="button" aria-label="Forrige uke" onClick={() => shift(-7)}>‹</button>
           <button type="button" onClick={() => setWeek(monday(new Date()))}>Denne uken</button>
           <button type="button" aria-label="Neste uke" onClick={() => shift(7)}>›</button>
         </span>
       </h2>
-      <p className="note">Blå kort er hentinger, oransje kort er leveringer. Dra et kort til en annen dag for å flytte det, velg sjåfør, eller sett lovet leveringsdato på kortet. Sjåføren får oppdraget i sjåførappen med en gang. Klikk på et kort for å åpne ordren.</p>
+      <p className="note">Blå kort er hentinger, oransje kort er leveringer. Dra et kort til en annen dag for å flytte det, velg sjåfør, eller sett lovet leveringsdato på kortet. Sjåføren får oppdraget i sjåførappen med en gang. Klikk på et kort for å åpne ordren. Leverte oppdrag flyttes til Oppdrag utført.</p>
       {err && <p className="msg err">{err}</p>}
       <div className="scroll">
         <div className="board">

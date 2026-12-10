@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { configured, supabase } from './lib/supabase'
@@ -8,12 +8,16 @@ import Login from './pages/Login'
 import OrderForm from './pages/OrderForm'
 import Orders from './pages/Orders'
 import Planning from './pages/Planning'
+import Done from './pages/Done'
 import Contacts from './pages/Contacts'
 import Carriers from './pages/Carriers'
 import Users from './pages/Users'
 import Invoicing from './pages/Invoicing'
 import { mayInvoice } from './lib/format'
 import DriverApp from './driver/DriverApp'
+
+// The map library is only loaded when someone opens the route planner
+const RoutePlan = lazy(() => import('./pages/RoutePlan'))
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -122,6 +126,8 @@ function Shell({ email }: { email: string }) {
           <Route path="/ordre/:id" element={<OrderForm />} />
           <Route path="/ordre" element={<Orders />} />
           <Route path="/planlegging" element={<Planning />} />
+          <Route path="/planlegging/utfort" element={<Done />} />
+          <Route path="/planlegging/ruter" element={<Suspense fallback={<div className="spin">Laster kart…</div>}><RoutePlan /></Suspense>} />
           <Route path="/kontakter" element={<Contacts />} />
           <Route path="/transportorer" element={<Carriers />} />
           <Route path="/fakturering" element={mayInvoice(profile) ? <Invoicing /> : <Navigate to="/ny" replace />} />
