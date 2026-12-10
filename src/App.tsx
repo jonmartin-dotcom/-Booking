@@ -15,6 +15,8 @@ import Users from './pages/Users'
 import Invoicing from './pages/Invoicing'
 import { mayInvoice } from './lib/format'
 import DriverApp from './driver/DriverApp'
+import { clearInvite, inviteToken } from './lib/invite'
+import CustomerApp from './customer/CustomerApp'
 
 // The map library is only loaded when someone opens the route planner
 const RoutePlan = lazy(() => import('./pages/RoutePlan'))
@@ -33,11 +35,21 @@ export default function App() {
 
   useEffect(() => {
     if (!session) { setProfile(session === null ? null : undefined); return }
-    supabase.from('profiles').select('*').eq('id', session.user.id).single()
-      .then(({ data, error }) => {
-        setProfileError(error && error.code !== 'PGRST116' ? `${error.message}${error.code ? ` (${error.code})` : ''}` : '')
-        setProfile((data as Profile) ?? null)
-      })
+    const load = () => supabase.from('profiles').select('*').eq('id', session.user.id).single()
+    load().then(async ({ data, error }) => {
+      let p = (data as Profile) ?? null
+      // Invitasjonslenke til kundeportalen: en bruker som venter på tilgang kobles til firmaet
+      const token = inviteToken()
+      if (token && p) {
+        if (p.role === 'pending') {
+          const { data: ok } = await supabase.rpc('accept_invite', { p_token: token })
+          if (ok) p = ((await load()).data as Profile) ?? p
+        }
+        clearInvite()
+      }
+      setProfileError(error && error.code !== 'PGRST116' ? `${error.message}${error.code ? ` (${error.code})` : ''}` : '')
+      setProfile(p)
+    })
   }, [session])
 
   if (!configured) return <Center><h2>Mangler oppsett</h2><p>Sett VITE_SUPABASE_URL og VITE_SUPABASE_ANON_KEY (se README).</p></Center>
@@ -55,6 +67,7 @@ export default function App() {
       </Center>
     )
   }
+  if (profile?.role === 'customer') return <CustomerApp email={session.user.email ?? ''} />
   if (profile?.role === 'driver') return <DriverApp profile={profile} email={session.user.email ?? ''} />
   if (!profile || profile.role === 'pending') {
     return (

@@ -157,3 +157,23 @@ Under **Planlegging → Ruter** velger kjørelederen en dag og ser alle hentinge
 Kart og adresseoppslag kommer fra Kartverket (åpne data, gratis, ingen nøkkel). Koordinater lagres i `geo_cache`, så hver adresse slås bare opp én gang. Kjøretidene er anslag ut fra avstand; linjene på kartet er luftlinje.
 
 **Oppsett (én gang):** kjør [`supabase/migrations/20261211000000_routes.sql`](supabase/migrations/20261211000000_routes.sql) i Supabase SQL Editor.
+
+## Kundeportal
+
+Kunder logger inn på samme nettadresse som bookingsystemet. En bruker med rollen **Kunde** får bare kundeportalen: **Ny bestilling** og **Mine ordrer**.
+
+- **Ny bestilling:** avsender er forhåndsutfylt med kundens egen adresse (fra kontaktboken), og adresser kunden har brukt før foreslås når de skriver firmanavn. Gods med L × B × H, volum, vekt og lastemeter som i bookingsystemet, ønsket hente- og leveringsdato, beskjed og vedlegg.
+- Ordren kommer inn hos kontoret som **Booket**, merket «Kundeportal» i Ordrer og «Bestilt av kunden» i historikken. Faktureres til er satt til kunden som fraktbetaler. Kontoret setter pris, transportør og sjåfør som vanlig.
+- **Mine ordrer:** kunden ser alle ordrene til sitt eget firma med status Mottatt, Planlagt, Hentet og Levert (Klar til fakturering og Fakturert vises som Levert), datoer, gods, egne vedlegg og leveringsbevis fra sjåførappen. Kunden kan kansellere så lenge ordren står som Booket.
+- Kunden ser aldri priser, transportør, sjåfør, avvik eller andre kunders ordrer. Dette håndheves i databasen: kunder har ingen tilgang til tabellene, bare til visningene `customer_orders` og `customer_account`, som filtrerer på kunden brukeren er koblet til.
+- Ordrer kontoret booker selv vises i portalen når du velger kunden i feltet **Synlig i kundeportalen for** i ordreskjemaet.
+
+**Oppsett (én gang):** kjør [`supabase/migrations/20261214000000_customer_portal.sql`](supabase/migrations/20261214000000_customer_portal.sql) i Supabase SQL Editor.
+
+**Ny kundebruker med invitasjonslenke (enklest):**
+1. Åpne firmaet i **Kontakter** og klikk **Lag invitasjonslenke** under Kundeportal, deretter **Kopier lenke**.
+2. Send lenken til kunden (e-post, SMS). Kunden ser «Du er invitert til kundeportalen for …», fyller inn navn, e-post og passord, og er koblet til firmaet med en gang. Firmainformasjonen hentes fra kontaktboken.
+3. Lenken kan brukes av flere i samme firma. **Lag ny lenke** gjør den gamle ugyldig, og **Stopp lenken** stenger den. Brukere som allerede er registrert beholder tilgangen til du endrer rollen under **Brukere**.
+4. Har kunden allerede en konto som venter på tilgang, kan hen åpne lenken og logge inn, så kobles kontoen til firmaet.
+
+**Ny kundebruker uten lenke:** kunden klikker **Opprett konto** (eller du oppretter brukeren i Supabase under **Authentication → Users → Add user**). Under **Brukere** gir du kontoen rollen **Kunde** og velger firmaet. Flere brukere kan kobles til samme firma, og de ser da hverandres ordrer.
