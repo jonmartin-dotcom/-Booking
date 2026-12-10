@@ -34,9 +34,10 @@ button.x{min-height:44px;width:44px;padding:0;background:none;border-color:trans
 button:disabled{opacity:.5;cursor:not-allowed}
 .party{border:1px solid var(--line);border-radius:12px;padding:16px}
 .party h3{font-size:18px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
-.colli{display:grid;grid-template-columns:70px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:end;padding:6px 0;border-bottom:1px dashed var(--line)}
+.colli{display:grid;grid-template-columns:70px minmax(0,2fr) repeat(3,minmax(56px,.6fr)) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:end;padding:6px 0;border-bottom:1px dashed var(--line)}
 .colli .lt{text-align:right;font-variant-numeric:tabular-nums;padding-bottom:10px;white-space:nowrap}
-@media(max-width:640px){.colli{grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) 44px}.colli .d{grid-column:2/4}.colli .lt{grid-column:1/4;text-align:left;padding:0;font-size:14px;color:var(--mute)}}
+@media(max-width:900px){.colli{grid-template-columns:repeat(5,minmax(0,1fr)) 44px}.colli .d{grid-column:2/6}.colli .x{grid-row:1;grid-column:6}.colli .lt{grid-column:1/-1;text-align:left;padding:0;font-size:14px;color:var(--mute)}}
+@media(max-width:640px){.colli{grid-template-columns:repeat(3,minmax(0,1fr)) 44px}.colli .d{grid-column:2/4}.colli .x{grid-column:4}.colli .vw{grid-column:span 2}}
 .sum{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:12px;font-variant-numeric:tabular-nums}
 .sum div{white-space:nowrap}.sum span{color:var(--mute);font-size:14px;margin-right:6px}
 .money{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px;align-items:end}

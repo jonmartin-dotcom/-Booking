@@ -36,12 +36,28 @@ export const nok = (n: number | null | undefined) =>
   new Intl.NumberFormat('nb-NO', { style: 'currency', currency: 'NOK', maximumFractionDigits: 0 }).format(n || 0)
 export const num = (n: number, d = 0) => new Intl.NumberFormat('nb-NO', { maximumFractionDigits: d }).format(n || 0)
 
+// Bredden på en trailer/bil i meter. Lastemeter = lengde × bredde / 2,4 (gods stables ikke).
+export const LOAD_WIDTH_M = 2.4
+const cm = (x: unknown) => (x === '' || x == null ? 0 : Number(x) || 0)
+/** Volum i m³ for ett kolli ut fra L × B × H i cm, eller null hvis et mål mangler */
+export const dimVolume = (c: Colli) => {
+  const l = cm(c.length_cm), b = cm(c.width_cm), h = cm(c.height_cm)
+  return l > 0 && b > 0 && h > 0 ? Math.round(l * b * h / 1000) / 1000 : null
+}
+/** Lastemeter for ett kolli ut fra L × B i cm (0 hvis et mål mangler) */
+export const loadMeters = (c: Colli) => {
+  const l = cm(c.length_cm), b = cm(c.width_cm)
+  return l > 0 && b > 0 ? (l / 100) * (b / 100) / LOAD_WIDTH_M : 0
+}
+export const dimText = (c: Colli) =>
+  cm(c.length_cm) && cm(c.width_cm) && cm(c.height_cm) ? `${num(cm(c.length_cm))}×${num(cm(c.width_cm))}×${num(cm(c.height_cm))} cm` : ''
+
 export const totals = (list: Colli[] = []) =>
   list.reduce((a, c) => {
     const q = Number(c.qty) || 0
-    a.n += q; a.v += q * (Number(c.volume_m3) || 0); a.w += q * (Number(c.weight_kg) || 0)
+    a.n += q; a.v += q * (Number(c.volume_m3) || 0); a.w += q * (Number(c.weight_kg) || 0); a.ldm += q * loadMeters(c)
     return a
-  }, { n: 0, v: 0, w: 0 })
+  }, { n: 0, v: 0, w: 0, ldm: 0 })
 
 export const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

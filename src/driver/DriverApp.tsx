@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { errText, fmtDay, iso, num, statusLabel, totals } from '../lib/format'
+import { dimText, errText, fmtDay, iso, num, statusLabel, totals } from '../lib/format'
 import type { DriverDoc, DriverOrder, Party, Profile } from '../lib/types'
 import { useConfirm } from '../ui'
 import { DeliverSheet, DeviationSheet, PickupSheet } from './Report'
@@ -261,9 +261,9 @@ function Detail({ orders, route, loading, reload }: { orders: DriverOrder[]; rou
       <Stop kind="D" p={o.receiver} date={o.delivery_date || o.promised_date} at={o.delivered_at} stop={planned(route, o, 'delivery')} />
 
       <section className="drv-box">
-        <h3>Gods <small>{num(t.n)} kolli · {num(t.v, 2)} m³ · {num(t.w, 1)} kg</small></h3>
+        <h3>Gods <small>{num(t.n)} kolli · {num(t.v, 2)} m³{t.ldm ? ` · ${num(t.ldm, 2)} ldm` : ''} · {num(t.w, 1)} kg</small></h3>
         <ul className="drv-colli">
-          {o.colli.map((c, i) => <li key={i}><strong>{num(Number(c.qty))} ×</strong> {c.description || 'Kolli'} <small>{num(Number(c.weight_kg), 1)} kg · {num(Number(c.volume_m3), 2)} m³ per stk</small></li>)}
+          {o.colli.map((c, i) => <li key={i}><strong>{num(Number(c.qty))} ×</strong> {c.description || 'Kolli'} <small>{[dimText(c), `${num(Number(c.weight_kg), 1)} kg`, `${num(Number(c.volume_m3), 2)} m³`].filter(Boolean).join(' · ')} per stk</small></li>)}
         </ul>
       </section>
 

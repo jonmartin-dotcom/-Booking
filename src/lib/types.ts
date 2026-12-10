@@ -12,7 +12,10 @@ export type Carrier = {
   id: string; name: string; contact_person: string; phone: string; email: string; org_no: string; notes: string
 }
 
-export type Colli = { id?: string; qty: number | string; description: string; volume_m3: number | string; weight_kg: number | string }
+export type Colli = {
+  id?: string; qty: number | string; description: string; volume_m3: number | string; weight_kg: number | string
+  length_cm?: number | string | null; width_cm?: number | string | null; height_cm?: number | string | null
+}
 
 export type Doc = {
   id: string; order_id: string; name: string; storage_path: string; size_bytes: number; content_type: string; created_at: string
