@@ -36,9 +36,16 @@ export const nok = (n: number | null | undefined) =>
   new Intl.NumberFormat('nb-NO', { style: 'currency', currency: 'NOK', maximumFractionDigits: 0 }).format(n || 0)
 export const num = (n: number, d = 0) => new Intl.NumberFormat('nb-NO', { maximumFractionDigits: d }).format(n || 0)
 
+// Reads a number typed the Norwegian way: "0,9", "1 250,5" or "0.9". Empty or invalid text gives NaN.
+export const dec = (v: string | number | null | undefined) => {
+  if (typeof v === 'number') return v
+  const t = String(v ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.')
+  return t === '' || !/^-?\d*\.?\d+$|^-?\d+\.$/.test(t) ? NaN : Number(t)
+}
+
 // Bredden på en trailer/bil i meter. Lastemeter = lengde × bredde / 2,4 (gods stables ikke).
 export const LOAD_WIDTH_M = 2.4
-const cm = (x: unknown) => (x === '' || x == null ? 0 : Number(x) || 0)
+const cm = (x: unknown) => (x === '' || x == null ? 0 : dec(x as string | number) || 0)
 /** Volum i m³ for ett kolli ut fra L × B × H i cm, eller null hvis et mål mangler */
 export const dimVolume = (c: Colli) => {
   const l = cm(c.length_cm), b = cm(c.width_cm), h = cm(c.height_cm)
@@ -54,8 +61,8 @@ export const dimText = (c: Colli) =>
 
 export const totals = (list: Colli[] = []) =>
   list.reduce((a, c) => {
-    const q = Number(c.qty) || 0
-    a.n += q; a.v += q * (Number(c.volume_m3) || 0); a.w += q * (Number(c.weight_kg) || 0); a.ldm += q * loadMeters(c)
+    const q = dec(c.qty) || 0
+    a.n += q; a.v += q * (dec(c.volume_m3) || 0); a.w += q * (dec(c.weight_kg) || 0); a.ldm += q * loadMeters(c)
     return a
   }, { n: 0, v: 0, w: 0, ldm: 0 })
 
