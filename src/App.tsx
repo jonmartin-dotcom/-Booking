@@ -15,6 +15,7 @@ import Users from './pages/Users'
 import Invoicing from './pages/Invoicing'
 import { mayInvoice } from './lib/format'
 import DriverApp from './driver/DriverApp'
+import CustomerApp from './customer/CustomerApp'
 
 // The map library is only loaded when someone opens the route planner
 const RoutePlan = lazy(() => import('./pages/RoutePlan'))
@@ -55,6 +56,7 @@ export default function App() {
       </Center>
     )
   }
+  if (profile?.role === 'customer') return <CustomerApp email={session.user.email ?? ''} />
   if (profile?.role === 'driver') return <DriverApp profile={profile} email={session.user.email ?? ''} />
   if (!profile || profile.role === 'pending') {
     return (

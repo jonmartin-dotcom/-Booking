@@ -28,6 +28,7 @@ export default function OrderForm() {
   const [vatFree, setVatFree] = useState(false)
   const [driverId, setDriverId] = useState('')
   const [payerId, setPayerId] = useState('')
+  const [customerId, setCustomerId] = useState('')
   const [docs, setDocs] = useState<Doc[]>([])
   const [events, setEvents] = useState<{ id: string; type: string; note: string; created_by: string | null; created_at: string }[]>([])
   const [pending, setPending] = useState<File[]>([])
@@ -59,6 +60,7 @@ export default function OrderForm() {
     setVatFree(!!o?.vat_free)
     setDriverId(o?.driver_id ?? '')
     setPayerId(o?.payer_contact_id ?? '')
+    setCustomerId(o?.customer_id ?? '')
     loadedFrom.current = o
     setPending([]); setBad(new Set()); setDocs([]); setEvents([])
     if (o) supabase.from('order_events').select('*').eq('order_id', o.id).order('created_at', { ascending: false }).then(({ data }) => setEvents(data ?? []))
@@ -175,8 +177,8 @@ export default function OrderForm() {
       if (error) throw error
       const saved = data as Order
       const payer = f.bill_to === 'payer' ? payerId : ''
-      if (!!saved.vat_free !== vatFree || (saved.driver_id ?? '') !== driverId || (saved.payer_contact_id ?? '') !== payer) {
-        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, driver_id: driverId || null, payer_contact_id: payer || null }).eq('id', saved.id)
+      if (!!saved.vat_free !== vatFree || (saved.driver_id ?? '') !== driverId || (saved.payer_contact_id ?? '') !== payer || (saved.customer_id ?? '') !== customerId) {
+        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, driver_id: driverId || null, payer_contact_id: payer || null, customer_id: customerId || null }).eq('id', saved.id)
         if (vErr) throw vErr
       }
       const failed = pending.length ? await uploadFiles(saved.id, pending) : []
@@ -200,7 +202,7 @@ export default function OrderForm() {
 
   function clearForm() {
     setParty({ s: emptyParty(), r: emptyParty() }); setPick({ s: '', r: '' }); setSave({ s: true, r: true })
-    setColli([blankColli()]); setPending([]); setBad(new Set()); setVatFree(false); setDriverId(''); setPayerId('')
+    setColli([blankColli()]); setPending([]); setBad(new Set()); setVatFree(false); setDriverId(''); setPayerId(''); setCustomerId('')
     setF({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked', carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
     setMsg({ t: 'Felt merket * må fylles ut.' })
   }
@@ -288,6 +290,12 @@ export default function OrderForm() {
           <Field id="status" label="Status" span={3}>
             <select id="status" value={f.status} onChange={e => setFv('status', e.target.value)}>{STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
           </Field>
+          <Field id="customer_id" label="Synlig i kundeportalen for" span={6}>
+            <select id="customer_id" value={customerId} onChange={e => setCustomerId(e.target.value)}>
+              <option value="">Ingen kunde (vises ikke i kundeportalen)</option>
+              {contacts.map(c => <option key={c.id} value={c.id}>{c.company}{c.city ? ' – ' + c.city : ''}</option>)}
+            </select>
+          </Field>
           {f.bill_to === 'payer' && (
             <Field id="payer" label="Fraktbetaler (fra kontaktboken)" required span={6}>
               <select id="payer" className={cls('payer')} value={payerId} onChange={e => { setPayerId(e.target.value); clearBad('payer') }}>
@@ -354,7 +362,7 @@ export default function OrderForm() {
               const d = drivers.find(x => x.id === ev.created_by)
               return (
                 <li key={ev.id}>
-                  <span style={{ flex: 1 }}><strong>{ev.type.startsWith('status:') ? statusLabel(ev.type.slice(7) as Status) : ev.type === 'deviation' ? 'Avvik' : ev.type === 'deviation_resolved' ? 'Avvik løst' : ev.type}</strong>
+                  <span style={{ flex: 1 }}><strong>{ev.type.startsWith('status:') ? statusLabel(ev.type.slice(7) as Status) : ev.type === 'deviation' ? 'Avvik' : ev.type === 'deviation_resolved' ? 'Avvik løst' : ev.type === 'customer_booked' ? 'Bestilt av kunden' : ev.type === 'customer_cancelled' ? 'Kansellert av kunden' : ev.type}</strong>
                     {d && <> · sjåfør {d.full_name || d.email}</>}{ev.note && <> · {ev.note}</>}</span>
                   <small>{new Date(ev.created_at).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' })}</small>
                 </li>

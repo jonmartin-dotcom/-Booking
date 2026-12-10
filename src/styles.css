@@ -190,3 +190,8 @@ small.ontime{color:var(--ok)}
 .pin.start{width:26px;height:26px;background:#fff;color:var(--c);border:3px solid var(--c)}
 @media(max-width:900px){.routes{grid-template-columns:1fr}.route-map{position:relative;top:0;height:55vh}}
 .drv-card small.drv-when,.drv-when{color:var(--ink);font-weight:600}
+/* Kundeportal: fremdrift for en ordre */
+.steps{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.steps li{border-top:4px solid var(--line);padding-top:8px;color:var(--mute)}
+.steps li.on{border-color:var(--skyd);color:inherit}
+.steps li small{display:block;font-size:13px;color:var(--mute)}

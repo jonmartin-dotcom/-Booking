@@ -9,10 +9,11 @@ const ROLES: { id: Profile['role']; label: string }[] = [
   { id: 'broker', label: 'Booker' },
   { id: 'admin', label: 'Administrator' },
   { id: 'driver', label: 'Sjåfør (sjåførapp)' },
+  { id: 'customer', label: 'Kunde (kundeportal)' },
 ]
 
 export default function Users() {
-  const { profile: me, carriers } = useData()
+  const { profile: me, carriers, contacts } = useData()
   const [users, setUsers] = useState<Profile[]>([])
   const [msg, setMsg] = useState('')
   const load = () => supabase.from('profiles').select('*').order('created_at').then(({ data, error }) => { if (error) setMsg(errText(error)); else setUsers(data as Profile[]) })
@@ -27,10 +28,10 @@ export default function Users() {
   return (
     <div className="sheet">
       <h2>Brukere</h2>
-      <p className="note">Nye brukere oppretter konto på innloggingssiden og får tilgang når du gir dem en rolle her.</p>
+      <p className="note">Nye brukere oppretter konto på innloggingssiden og får tilgang når du gir dem en rolle her. Kundebrukere får rollen Kunde og kobles til firmaet sitt i kontaktboken. De ser bare kundeportalen og ordrene til sitt eget firma.</p>
       <div className="scroll">
         <table className="stack">
-          <thead><tr><th>Navn</th><th>Rolle</th><th>Fakturering</th><th>Transportør (valgfritt for sjåfører)</th></tr></thead>
+          <thead><tr><th>Navn</th><th>Rolle</th><th>Fakturering</th><th>Transportør (sjåfører) / firma (kunder)</th></tr></thead>
           <tbody>
             {users.map(u => (
               <tr key={u.id} style={{ cursor: 'default' }}>
@@ -50,6 +51,12 @@ export default function Users() {
                     <select aria-label="Transportør" value={u.carrier_id ?? ''} onChange={e => set(u.id, { carrier_id: e.target.value || null })}>
                       <option value="">Velg…</option>
                       {carriers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  )}
+                  {u.role === 'customer' && (
+                    <select aria-label="Kunde" className={u.contact_id ? undefined : 'bad'} value={u.contact_id ?? ''} onChange={e => set(u.id, { contact_id: e.target.value || null })}>
+                      <option value="">Velg firma fra kontaktboken…</option>
+                      {contacts.map(c => <option key={c.id} value={c.id}>{c.company}{c.city ? ' – ' + c.city : ''}</option>)}
                     </select>
                   )}
                 </td>

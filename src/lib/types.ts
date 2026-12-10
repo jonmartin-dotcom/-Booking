@@ -30,11 +30,14 @@ export type Order = {
   payer_contact_id?: string | null
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
   carrier_id: string | null; price_customer: number | null; price_carrier: number | null; notes: string
-  invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean
+  invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean; customer_id?: string | null
   created_at: string; updated_at: string; order_colli?: Colli[]
 }
 
-export type Profile = { id: string; full_name: string; email: string; role: 'admin' | 'broker' | 'driver' | 'pending'; carrier_id: string | null; can_invoice?: boolean }
+export type Profile = {
+  id: string; full_name: string; email: string; role: 'admin' | 'broker' | 'driver' | 'customer' | 'pending'
+  carrier_id: string | null; can_invoice?: boolean; contact_id?: string | null
+}
 
 export type Invoice = {
   id: string; kind: 'combined' | 'single'; customer_contact_id: string | null; customer_no: string; customer_name: string
@@ -48,4 +51,14 @@ export type DriverOrder = {
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null; notes: string; updated_at: string
   colli: Colli[]; documents: DriverDoc[]; picked_up_at: string | null; delivered_at: string | null
   deviation: string; deviation_at: string | null; pending?: boolean
+}
+
+// Kundeportalen: kundens firma og egne ordrer (uten priser, transportør og sjåfør)
+export type CustomerAccount = Party & { id: string }
+
+export type CustomerOrder = {
+  id: string; order_no: string; status: Status; sender: Party; receiver: Party
+  pickup_date: string | null; delivery_date: string | null; promised_date: string | null; notes: string
+  created_at: string; updated_at: string; mine: boolean
+  colli: Colli[]; documents: DriverDoc[]; history: { status: Status; at: string }[]
 }
