@@ -59,7 +59,7 @@ Så lenge Unimicro-nøklene ikke er lagt inn i Cloudflare, lager **Fakturer** en
 
 - Hvert oppdrag blir en prislinje («Ordre TO-1004 · 27.11.2026 · 3 kolli, 120 kg») med tekstlinjer for avsender, mottaker og referanse under, slik transportørenes egne fakturaer ser ut.
 - Prislinjene bruker produktet **FRAKT** (tjeneste). Ordrer merket **Momsfri importfrakt** på ordreskjemaet bruker produktet **FRAKT-IMPORT**. PowerOffice oppretter produktene ved første import hvis de ikke finnes. Sett salgskonto og MVA på dem etterpå (FRAKT-IMPORT på en avgiftsfri salgskonto). Andre produktkoder kan velges i dialogen.
-- Kunden må ha **kundenummer** i kontaktboken (samme som i PowerOffice).
+- Kunden må ha **kundenummer** i kontaktboken. Finnes ikke kundenummeret i PowerOffice, oppretter importen kunden med navn og org.nr. fra kontaktboken (PowerOffice gir den et eget kundenummer og lagrer vårt som ekstern referanse). Ligger kunden allerede i PowerOffice med et annet nummer, bør kundenummeret i kontaktboken rettes til det, så du ikke får dobbel kunde.
 - Import i PowerOffice Go: **Regnskap → Import → Standardimport → Velg fil → Last opp → Importer**. Fakturaene ligger da under **Fakturering → Ordre**, der du ser over og sender dem.
 
 ## Fakturering i Unimicro

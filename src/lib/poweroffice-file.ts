@@ -1,6 +1,6 @@
 // Importfil for PowerOffice Go (Standardimport → ordreimport), .xlsx.
 // Format: cellen A1 er "[Orders]", rad 2 er kolonnenavnene. For hver faktura kommer først en hoderad
-// med OrderNo, OrderDate, CustomerNo og DepartmentCode (OrderNo og OrderDate gjentas på alle linjer). Så kommer hvert oppdrag som en prislinje
+// med OrderNo, OrderDate, CustomerNo, kundenavn, org.nr. og DepartmentCode (OrderNo og OrderDate gjentas på alle linjer). Så kommer hvert oppdrag som en prislinje
 // (ordre, dato, kolli, vekt) fulgt av tekstlinjer med avsender, mottaker og referanse, slik
 // transportørenes egne fakturaer viser det. Tekstlinjer har ingen produktkode.
 // Produktene (FRAKT og FRAKT-IMPORT for momsfri importfrakt) opprettes av PowerOffice ved første import
@@ -13,14 +13,14 @@ export type InvoiceOrder = {
   sender: Partial<Party>; receiver: Partial<Party>; price: number; colli: number; weight: number; vat_free?: boolean
 }
 export type InvoicePayload = {
-  id: string; kind: 'combined' | 'single'; doc_no: number; customer_no: string; customer_name: string; amount: number
+  id: string; kind: 'combined' | 'single'; doc_no: number; customer_no: string; customer_name: string; org_no?: string; amount: number
   orders: InvoiceOrder[]
 }
 export type FileSettings = { productCode: string; vatFreeProductCode?: string; departmentCode: string }
 export const DEFAULT_PRODUCT = 'FRAKT'
 export const DEFAULT_VAT_FREE_PRODUCT = 'FRAKT-IMPORT'
 
-const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
+const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'ContactName', 'OrganizationNo', 'MailCountry', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
 
 const ddmmyyyy = (d: Date) => `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`
 const date = (d: string | null) => (d ? d.split('-').reverse().join('.') : '')
@@ -62,6 +62,11 @@ export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, tod
       OrderNo: inv.doc_no,
       OrderDate: orderDate,
       CustomerNo: Number(inv.customer_no),
+      // Finnes ikke kundenummeret i PowerOffice, oppretter importen kunden. Da må navn og land være med,
+      // ellers feiler posteringen med «Navnet er ikke spesifisert for kundenummer …».
+      ContactName: inv.customer_name || null,
+      OrganizationNo: inv.org_no?.replace(/\D/g, '') || null,
+      MailCountry: 'NO',
       DepartmentCode: s.departmentCode || null,
       Reference: inv.orders.length === 1 ? inv.orders[0].order_no : null,
     }))
