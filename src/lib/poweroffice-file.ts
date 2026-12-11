@@ -10,13 +10,14 @@ import { xlsx } from './xlsx'
 
 export type InvoiceOrder = {
   order_no: string; pickup_date: string | null; delivery_date: string | null
-  sender: Partial<Party>; receiver: Partial<Party>; price: number; colli: number; weight: number; vat_free?: boolean
+  sender: Partial<Party>; receiver: Partial<Party>; price: number; colli: number; weight: number; vat_free?: boolean; invoice_text?: string
 }
 export type InvoicePayload = {
   id: string; kind: 'combined' | 'single'; doc_no: number; customer_no: string; customer_name: string; org_no?: string; amount: number
   orders: InvoiceOrder[]
 }
-export type FileSettings = { productCode: string; vatFreeProductCode?: string; departmentCode: string }
+export type FileSettings = { productCode: string; vatFreeProductCode?: string; departmentCode: string; lineText?: string }
+export const DEFAULT_LINE_TEXT = 'Frakt'
 export const DEFAULT_PRODUCT = 'FRAKT'
 export const DEFAULT_VAT_FREE_PRODUCT = 'FRAKT-IMPORT'
 
@@ -36,13 +37,14 @@ export function lineText(o: InvoiceOrder) {
   return `${o.order_no}${when ? ' ' + when : ''}: ${place(o.sender)} → ${place(o.receiver)}${goods}${ref}`.slice(0, 250)
 }
 
-// Prislinje og tekstlinjer for ett oppdrag
-export function orderLines(o: InvoiceOrder) {
+// Prislinje og tekstlinjer for ett oppdrag. Prislinjen beskriver tjenesten (fakturateksten på ordren,
+// ellers standardteksten), ikke vårt interne ordrenummer, som kunden ikke kjenner.
+export function orderLines(o: InvoiceOrder, defaultText = DEFAULT_LINE_TEXT) {
   const when = date(o.pickup_date || o.delivery_date)
   const goods = [Number(o.colli) ? `${n(o.colli)} kolli` : '', Number(o.weight) ? `${n(o.weight)} kg` : ''].filter(Boolean).join(', ')
   const refs = [o.sender?.reference && `avs. ${o.sender.reference}`, o.receiver?.reference && `mott. ${o.receiver.reference}`].filter(Boolean)
   return {
-    price: [`Ordre ${o.order_no}`, when, goods].filter(Boolean).join(' · ').slice(0, 250),
+    price: [o.invoice_text?.trim() || defaultText.trim() || DEFAULT_LINE_TEXT, when, goods].filter(Boolean).join(' · ').slice(0, 250),
     text: [
       `Avsender: ${place(o.sender)}`,
       `Mottaker: ${place(o.receiver)}`,
@@ -68,11 +70,10 @@ export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, tod
       OrganizationNo: inv.org_no?.replace(/\D/g, '') || null,
       MailCountry: 'NO',
       DepartmentCode: s.departmentCode || null,
-      Reference: inv.orders.length === 1 ? inv.orders[0].order_no : null,
     }))
     let sort = 0
     for (const o of inv.orders) {
-      const l = orderLines(o)
+      const l = orderLines(o, s.lineText)
       rows.push(row({
         OrderNo: inv.doc_no,
         OrderDate: orderDate,

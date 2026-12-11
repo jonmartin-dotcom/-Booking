@@ -30,7 +30,7 @@ export type Order = {
   payer_contact_id?: string | null
   pickup_date: string | null; delivery_date: string | null; promised_date: string | null
   carrier_id: string | null; price_customer: number | null; price_carrier: number | null; notes: string
-  invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean; customer_id?: string | null
+  invoice_id?: string | null; invoiced_at?: string | null; vat_free?: boolean; invoice_text?: string; customer_id?: string | null
   created_at: string; updated_at: string; order_colli?: Colli[]
 }
 
