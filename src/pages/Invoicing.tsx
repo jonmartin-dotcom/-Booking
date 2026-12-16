@@ -6,7 +6,7 @@ import { STATUSES, billToId, errText, fmtDate, nok, statusLabel } from '../lib/f
 import type { Contact, Invoice, Order } from '../lib/types'
 import { Dialog, useConfirm } from '../ui'
 import { download } from '../lib/xlsx'
-import { DEFAULT_PRODUCT, DEFAULT_VAT_FREE_PRODUCT, powerOfficeFile, type FileSettings, type InvoicePayload } from '../lib/poweroffice-file'
+import { DEFAULT_LINE_TEXT, DEFAULT_PRODUCT, DEFAULT_VAT_FREE_PRODUCT, powerOfficeFile, type FileSettings, type InvoicePayload } from '../lib/poweroffice-file'
 
 type Config = { ready: boolean; missing: string[]; production: boolean; autoSend: boolean; mode: 'auto' | 'invoice' | 'draft' }
 type Result = { id: string; customer: string; amount: number; orders: string[]; ok: boolean; status?: 'exported' | 'created' | 'invoiced' | 'sent'; invoice_no?: string | null; error?: string; warning?: string }
@@ -279,13 +279,17 @@ export default function Invoicing() {
               <input id="po-product-vf" placeholder={DEFAULT_VAT_FREE_PRODUCT} value={fileSettings.vatFreeProductCode ?? ''} onChange={e => setFileSettings(f => ({ ...f, vatFreeProductCode: e.target.value }))} />
             </div>
             <div className="c3">
+              <label htmlFor="po-text">Standard fakturatekst</label>
+              <input id="po-text" placeholder={DEFAULT_LINE_TEXT} value={fileSettings.lineText ?? ''} onChange={e => setFileSettings(f => ({ ...f, lineText: e.target.value }))} />
+            </div>
+            <div className="c3">
               <label htmlFor="po-dept">Avdelingskode</label>
               <input id="po-dept" value={fileSettings.departmentCode} onChange={e => setFileSettings(f => ({ ...f, departmentCode: e.target.value }))} />
             </div>
           </div>
         )}
         <p className="note" style={{ marginTop: 12 }}>
-          {fileMode ? 'Du får en fil (.xlsx) som importeres i PowerOffice Go. Hvert oppdrag får ordre, dato, kolli, vekt, avsender, mottaker og referanse. Produktene FRAKT og FRAKT-IMPORT (momsfri) opprettes i PowerOffice første gang hvis de ikke finnes.' : config?.mode === 'draft' ? 'Fakturaene legges som kladd i Unimicro, der du ser over og sender dem.' : config?.mode === 'invoice' ? 'Fakturaene bokføres i Unimicro, og du sender dem derfra.' : 'Fakturaene bokføres i Unimicro og sendes til kunden med en gang.'}
+          {fileMode ? 'Du får en fil (.xlsx) som importeres i PowerOffice Go. Hvert oppdrag får fakturateksten fra ordren (ellers standardteksten), dato, kolli, vekt, avsender, mottaker og referanse. Produktene FRAKT og FRAKT-IMPORT (momsfri) opprettes i PowerOffice første gang hvis de ikke finnes.' : config?.mode === 'draft' ? 'Fakturaene legges som kladd i Unimicro, der du ser over og sender dem.' : config?.mode === 'invoice' ? 'Fakturaene bokføres i Unimicro, og du sender dem derfra.' : 'Fakturaene bokføres i Unimicro og sendes til kunden med en gang.'}
         </p>
         <div className="row"><button type="button" disabled={busy} onClick={() => setAsk(false)}>Avbryt</button></div>
       </Dialog>

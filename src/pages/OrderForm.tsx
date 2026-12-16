@@ -26,6 +26,7 @@ export default function OrderForm() {
   const [colli, setColli] = useState<Colli[]>([blankColli()])
   const [f, setF] = useState({ pickup_date: '', delivery_date: '', promised_date: '', bill_to: 'sender', status: 'booked' as Status, carrier_id: '', price_customer: '', price_carrier: '', notes: '' })
   const [vatFree, setVatFree] = useState(false)
+  const [invoiceText, setInvoiceText] = useState('')
   const [driverId, setDriverId] = useState('')
   const [payerId, setPayerId] = useState('')
   const [customerId, setCustomerId] = useState('')
@@ -58,6 +59,7 @@ export default function OrderForm() {
       notes: o?.notes ?? '',
     })
     setVatFree(!!o?.vat_free)
+    setInvoiceText(o?.invoice_text ?? '')
     setDriverId(o?.driver_id ?? '')
     setPayerId(o?.payer_contact_id ?? '')
     setCustomerId(o?.customer_id ?? '')
@@ -177,8 +179,8 @@ export default function OrderForm() {
       if (error) throw error
       const saved = data as Order
       const payer = f.bill_to === 'payer' ? payerId : ''
-      if (!!saved.vat_free !== vatFree || (saved.driver_id ?? '') !== driverId || (saved.payer_contact_id ?? '') !== payer || (saved.customer_id ?? '') !== customerId) {
-        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, driver_id: driverId || null, payer_contact_id: payer || null, customer_id: customerId || null }).eq('id', saved.id)
+      if (!!saved.vat_free !== vatFree || (saved.invoice_text ?? '') !== invoiceText.trim() || (saved.driver_id ?? '') !== driverId || (saved.payer_contact_id ?? '') !== payer || (saved.customer_id ?? '') !== customerId) {
+        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, invoice_text: invoiceText.trim(), driver_id: driverId || null, payer_contact_id: payer || null, customer_id: customerId || null }).eq('id', saved.id)
         if (vErr) throw vErr
       }
       const failed = pending.length ? await uploadFiles(saved.id, pending) : []
@@ -399,6 +401,8 @@ export default function OrderForm() {
           <div><label htmlFor="price_carrier">Avtalt pris til transportør (NOK eks. mva) <b>*</b></label>
             <input id="price_carrier" type="number" min={0} step={1} inputMode="decimal" className={cls('price_carrier')} value={f.price_carrier} onChange={e => setFv('price_carrier', e.target.value)} /></div>
           <label className="chk"><input type="checkbox" checked={vatFree} onChange={e => setVatFree(e.target.checked)} /> Momsfri importfrakt</label>
+          <div><label htmlFor="invoice_text">Fakturatekst (det kunden ser på fakturalinjen)</label>
+            <input id="invoice_text" maxLength={120} placeholder="F.eks. Fortolling av sending. Tom: standardteksten ved fakturering" value={invoiceText} onChange={e => setInvoiceText(e.target.value)} /></div>
           <div className={'margin' + (margin != null && margin < 0 ? ' neg' : '')}><label>Margin</label>
             <strong>{margin == null ? '–' : nok(margin) + (Number(f.price_customer) ? ` · ${num((margin / Number(f.price_customer)) * 100, 1)} %` : '')}</strong></div>
         </div>
