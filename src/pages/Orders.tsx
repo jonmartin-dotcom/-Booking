@@ -1,16 +1,50 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { STATUSES, nok, num, statusLabel, totals } from '../lib/format'
+import type { Status } from '../lib/types'
+
+const KEY = 'orders-status-filter'
+const loadStatuses = (): Status[] => {
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? v.filter(x => STATUSES.some(s => s.id === x)) : [] } catch { return [] }
+}
+
+function StatusFilter({ value, onChange }: { value: Status[]; onChange: (v: Status[]) => void }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = ref.current
+      if (!d?.open) return
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !d.contains(e.target as Node)) d.open = false
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close) }
+  }, [])
+  const toggle = (id: Status) => onChange(value.includes(id) ? value.filter(x => x !== id) : STATUSES.map(s => s.id).filter(x => x === id || value.includes(x)))
+  const text = !value.length || value.length === STATUSES.length ? 'Alle statuser' : value.length <= 2 ? value.map(statusLabel).join(', ') : `${value.length} statuser valgt`
+  return (
+    <details className="multi" ref={ref}>
+      <summary aria-label={`Filtrer på status: ${text}`}>{text}</summary>
+      <div className="multi-menu" role="group" aria-label="Velg statuser">
+        {STATUSES.map(s => (
+          <label key={s.id}><input type="checkbox" checked={value.includes(s.id)} onChange={() => toggle(s.id)} /> {s.label}</label>
+        ))}
+        <button type="button" disabled={!value.length} onClick={() => onChange([])}>Vis alle</button>
+      </div>
+    </details>
+  )
+}
 
 export default function Orders() {
   const { orders, carriers, loading } = useData()
   const nav = useNavigate()
   const [q, setQ] = useState('')
-  const [st, setSt] = useState('')
+  const [st, setSt] = useState<Status[]>(loadStatuses)
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(st)) } catch { /* ignore */ } }, [st])
   const carrierName = (id: string | null) => carriers.find(c => c.id === id)?.name ?? ''
   const ql = q.trim().toLowerCase()
-  const list = orders.filter(o => (!st || o.status === st) && (!ql || JSON.stringify([o.order_no, o.sender, o.receiver, carrierName(o.carrier_id)]).toLowerCase().includes(ql)))
+  const list = orders.filter(o => (!st.length || st.includes(o.status)) && (!ql || JSON.stringify([o.order_no, o.sender, o.receiver, carrierName(o.carrier_id)]).toLowerCase().includes(ql)))
   const live = list.filter(o => o.status !== 'cancelled')
   const rev = live.reduce((a, o) => a + (Number(o.price_customer) || 0), 0)
   const cost = live.reduce((a, o) => a + (Number(o.price_carrier) || 0), 0)
@@ -20,10 +54,7 @@ export default function Orders() {
       <h2>Ordrer <small>{list.length ? `${list.length} vist · omsetning ${nok(rev)} · margin ${nok(rev - cost)}` : ''}</small></h2>
       <div className="tools">
         <input type="search" placeholder="Søk firma, sted, referanse, ordrenr." aria-label="Søk i ordrer" value={q} onChange={e => setQ(e.target.value)} />
-        <select aria-label="Filtrer på status" value={st} onChange={e => setSt(e.target.value)}>
-          <option value="">Alle statuser</option>
-          {STATUSES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
+        <StatusFilter value={st} onChange={setSt} />
       </div>
       <div className="scroll">
         <table className="stack">
