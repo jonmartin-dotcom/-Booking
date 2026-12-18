@@ -49,24 +49,24 @@ Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 
 Åpne nettsiden og klikk **Opprett konto**. Den første kontoen blir administrator. Nye brukere etter det må få en rolle under **Brukere** før de kommer inn.
 
-### Eget domene
+### Eget domene (booking.springnova.no)
 
-I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
+Siden ligger fra start på `booking.<konto>.workers.dev`. Et eget domene på en Worker krever at domenet bruker Cloudflare sin DNS. springnova.no har DNS hos Datacenter.no (e-post på Google, nettside på Wix), så i stedet ligger et lite Cloudflare Pages-prosjekt foran workeren. Pages godtar et subdomene via CNAME uten at navnetjenerne flyttes.
 
-## Eget domene (booking.springnova.no)
+1. Lag en mappe med én fil, `_worker.js`:
+   ```js
+   export default {
+     fetch(request, env) {
+       return env.BOOKING.fetch(request);
+     }
+   };
+   ```
+2. Cloudflare: **Workers & Pages → Create application → Pages → Drag and drop your files**, kall prosjektet `springnova-booking` og last opp mappen.
+3. I prosjektet: **Settings → Bindings → Add → Service binding**, Variable name `BOOKING`, Service `booking`. Last opp mappen på nytt (koblingen virker først etter ny deploy), og sjekk at bookingsystemet åpner på `springnova-booking.pages.dev`.
+4. **Custom domains → Set up a custom domain** → `booking.springnova.no`. Den som styrer DNS hos Datacenter.no legger inn CNAME `booking` → `springnova-booking.pages.dev`.
+5. **Supabase:** Authentication → URL Configuration: sett **Site URL** til `https://booking.springnova.no` og legg den til under **Redirect URLs** (behold gjerne workers.dev-adressen der også). Ellers peker lenker i e-poster for registrering og nytt passord til feil sted.
 
-Siden ligger fra start på `booking.<konto>.workers.dev`. For en fast adresse som ikke avhenger av kontonavnet kobles workeren til et eget domene. Cloudflare krever at domenet bruker Cloudflare sin DNS (gratisplanen holder).
-
-1. **Legg domenet inn i Cloudflare:** Cloudflare-dashbordet → **Add a domain** → skriv `springnova.no` → velg **Free**. Cloudflare leser inn eksisterende DNS-oppføringer. Sjekk at disse er med (e-post på Google og nettside på Wix):
-   - `MX` springnova.no → `aspmx.l.google.com` (1), `alt1`/`alt2.aspmx.l.google.com` (5), `alt3`/`alt4.aspmx.l.google.com` (10)
-   - `TXT` springnova.no → `v=spf1 include:_spf.google.com ~all` og `google-site-verification=…`
-   - `TXT` _dmarc → `v=DMARC1; p=quarantine`
-   - `A` springnova.no → `185.230.63.107` og `CNAME` www → `pointing.wixdns.net`, begge med grå sky (**DNS only**)
-2. **Bytt navnetjenere** der domenet er registrert (i dag `ns.datacenter.no` og `ns2.datacenter.no`) til de to Cloudflare viser. Det tar fra noen minutter til noen timer før Cloudflare sier **Active**.
-3. **Koble workeren:** Workers & Pages → **booking** → **Settings → Domains & Routes → Add → Custom domain** → `booking.springnova.no`. Cloudflare lager DNS-oppføring og sertifikat selv.
-4. **Supabase:** Authentication → URL Configuration: sett **Site URL** til `https://booking.springnova.no` og legg den til under **Redirect URLs** (behold gjerne den gamle workers.dev-adressen der også). Ellers peker lenker i e-poster for registrering og nytt passord til feil sted.
-
-Den gamle `workers.dev`-adressen fortsetter å virke. EDI-adressen blir `https://booking.springnova.no/api/edi?token=<EDI_TOKEN>`, og invitasjonslenker til kundeportalen bruker automatisk adressen siden åpnes på.
+Den gamle `workers.dev`-adressen fortsetter å virke. EDI-adressen blir `https://booking.springnova.no/api/edi?token=<EDI_TOKEN>`, og invitasjonslenker til kundeportalen bruker automatisk adressen siden åpnes på. Ikke legg springnova.no inn som sone i Cloudflare, da vil Pages prøve å bruke den i stedet for CNAME-en.
 
 ## Fakturering: importfil til PowerOffice (frem til Unimicro er koblet til)
 
