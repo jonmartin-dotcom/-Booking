@@ -20,8 +20,11 @@ export default function Users() {
   useEffect(() => { load() }, [])
 
   async function set(id: string, d: Partial<Profile>) {
-    const { error } = await supabase.from('profiles').update(d).eq('id', id)
-    setMsg(error ? 'Kunne ikke lagre: ' + errText(error) : 'Lagret.')
+    const { data, error } = await supabase.from('profiles').update(d).eq('id', id).select('id')
+    // Databasen lar bare administratorer endre brukere. Da blir ingen rader endret, uten feilmelding.
+    setMsg(error ? 'Kunne ikke lagre: ' + errText(error)
+      : !data?.length ? 'Ikke lagret: bare en administrator kan endre roller og koblinger. Be en administrator gjøre det.'
+      : 'Lagret.')
     load()
   }
 

@@ -179,8 +179,16 @@ export default function OrderForm() {
       if (error) throw error
       const saved = data as Order
       const payer = f.bill_to === 'payer' ? payerId : ''
-      if (!!saved.vat_free !== vatFree || (saved.invoice_text ?? '') !== invoiceText.trim() || (saved.driver_id ?? '') !== driverId || (saved.payer_contact_id ?? '') !== payer || (saved.customer_id ?? '') !== customerId) {
-        const { error: vErr } = await supabase.from('orders').update({ vat_free: vatFree, invoice_text: invoiceText.trim(), driver_id: driverId || null, payer_contact_id: payer || null, customer_id: customerId || null }).eq('id', saved.id)
+      // Send only the fields that changed, so one field the database lacks (a migration not run yet)
+      // does not stop the others, such as assigning a driver.
+      const extra: Partial<Order> = {}
+      if (!!saved.vat_free !== vatFree) extra.vat_free = vatFree
+      if ((saved.invoice_text ?? '') !== invoiceText.trim()) extra.invoice_text = invoiceText.trim()
+      if ((saved.driver_id ?? '') !== driverId) extra.driver_id = driverId || null
+      if ((saved.payer_contact_id ?? '') !== payer) extra.payer_contact_id = payer || null
+      if ((saved.customer_id ?? '') !== customerId) extra.customer_id = customerId || null
+      if (Object.keys(extra).length) {
+        const { error: vErr } = await supabase.from('orders').update(extra).eq('id', saved.id)
         if (vErr) throw vErr
       }
       const failed = pending.length ? await uploadFiles(saved.id, pending) : []
