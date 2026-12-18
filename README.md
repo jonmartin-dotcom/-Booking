@@ -177,3 +177,21 @@ Kunder logger inn på samme nettadresse som bookingsystemet. En bruker med rolle
 4. Har kunden allerede en konto som venter på tilgang, kan hen åpne lenken og logge inn, så kobles kontoen til firmaet.
 
 **Ny kundebruker uten lenke:** kunden klikker **Opprett konto** (eller du oppretter brukeren i Supabase under **Authentication → Users → Add user**). Under **Brukere** gir du kontoen rollen **Kunde** og velger firmaet. Flere brukere kan kobles til samme firma, og de ser da hverandres ordrer.
+
+## EDI fra kunder (Cargonizer / IFTMIN)
+
+Kunder som booker frakt i Cargonizer (Logistra) eller et annet fraktsystem kan sende oppdragene rett inn i bookingsystemet som EDIFACT IFTMIN. Dette erstatter Frakt24: Gulvhandelen og Sportienda skal sende hit i stedet. Hvert oppdrag blir en ordre med status **Booket**, kunden blir fraktbetaler, og avsender, mottaker, kolli, vekt, mål og sendingsnummer fylles ut. Samme sendingsnummer to ganger fra samme kunde blir ikke en ny ordre. Fanen **EDI** viser alt som er mottatt, også filer som feilet, og hvilken ordre de ble til.
+
+Oppsett:
+
+1. Kjør [`supabase/migrations/20261218000000_edi.sql`](supabase/migrations/20261218000000_edi.sql) i Supabase.
+2. I Cloudflare (Workers & Pages → booking → Settings → Variables and secrets), type **Secret**:
+   - `SUPABASE_SERVICE_ROLE_KEY` = secret key fra Supabase (Project Settings → API Keys)
+   - `EDI_TOKEN` = en lang tilfeldig nøkkel (for mottak over HTTP)
+   - `EDI_ALLOWED_FROM` (valgfritt) = e-postadresser eller domener som får sende EDI på e-post, f.eks. `logistra.no`
+3. Under **EDI** i bookingsystemet: legg til avsenderen med avsender-ID (UNB-avsender / IntegrationId i fila) og velg kunden i kontaktboken.
+4. Be Logistra sende EDI-filene for kunden til én av disse:
+   - **HTTP:** `POST https://<nettsiden>/api/edi?token=<EDI_TOKEN>` med fila som body.
+   - **E-post:** slå på Cloudflare Email Routing for domenet og send f.eks. `edi@<domenet>` til workeren `booking`. Fila kan ligge som vedlegg eller i selve e-posten.
+
+Avsender-ID og tjenestekoder (TSR 19 Ekspress, 20 Distribusjon, 21 Møbellevering) bestemmer vi selv og gir til Logistra. SFTP støttes ikke direkte (Cloudflare Workers kan ikke være SFTP-server). Hvis Logistra bare kan levere på SFTP, trengs en liten egen SFTP-tjeneste som sender filene videre til `/api/edi`.
