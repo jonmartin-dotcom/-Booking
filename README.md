@@ -49,9 +49,24 @@ Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 
 Åpne nettsiden og klikk **Opprett konto**. Den første kontoen blir administrator. Nye brukere etter det må få en rolle under **Brukere** før de kommer inn.
 
-### Eget domene
+### Eget domene (booking.springnova.no)
 
-I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
+Siden ligger fra start på `booking.<konto>.workers.dev`. Et eget domene på en Worker krever at domenet bruker Cloudflare sin DNS. springnova.no har DNS hos Datacenter.no (e-post på Google, nettside på Wix), så i stedet ligger et lite Cloudflare Pages-prosjekt foran workeren. Pages godtar et subdomene via CNAME uten at navnetjenerne flyttes.
+
+1. Lag en mappe med én fil, `_worker.js`:
+   ```js
+   export default {
+     fetch(request, env) {
+       return env.BOOKING.fetch(request);
+     }
+   };
+   ```
+2. Cloudflare: **Workers & Pages → Create application → Pages → Drag and drop your files**, kall prosjektet `springnova-booking` og last opp mappen.
+3. I prosjektet: **Settings → Bindings → Add → Service binding**, Variable name `BOOKING`, Service `booking`. Last opp mappen på nytt (koblingen virker først etter ny deploy), og sjekk at bookingsystemet åpner på `springnova-booking.pages.dev`.
+4. **Custom domains → Set up a custom domain** → `booking.springnova.no`. Den som styrer DNS hos Datacenter.no legger inn CNAME `booking` → `springnova-booking.pages.dev`.
+5. **Supabase:** Authentication → URL Configuration: sett **Site URL** til `https://booking.springnova.no` og legg den til under **Redirect URLs** (behold gjerne workers.dev-adressen der også). Ellers peker lenker i e-poster for registrering og nytt passord til feil sted.
+
+Den gamle `workers.dev`-adressen fortsetter å virke. EDI-adressen blir `https://booking.springnova.no/api/edi?token=<EDI_TOKEN>`, og invitasjonslenker til kundeportalen bruker automatisk adressen siden åpnes på. Ikke legg springnova.no inn som sone i Cloudflare, da vil Pages prøve å bruke den i stedet for CNAME-en.
 
 ## Fakturering: importfil til PowerOffice (frem til Unimicro er koblet til)
 
@@ -191,7 +206,7 @@ Oppsett:
    - `EDI_ALLOWED_FROM` (valgfritt) = e-postadresser eller domener som får sende EDI på e-post, f.eks. `logistra.no`
 3. Under **EDI** i bookingsystemet: legg til avsenderen med avsender-ID (UNB-avsender / IntegrationId i fila) og velg kunden i kontaktboken.
 4. Be Logistra sende EDI-filene for kunden til én av disse:
-   - **HTTP:** `POST https://<nettsiden>/api/edi?token=<EDI_TOKEN>` med fila som body.
-   - **E-post:** slå på Cloudflare Email Routing for domenet og send f.eks. `edi@<domenet>` til workeren `booking`. Fila kan ligge som vedlegg eller i selve e-posten.
+   - **HTTP:** `POST https://booking.springnova.no/api/edi?token=<EDI_TOKEN>` med fila som body.
+   - **E-post:** slå på Cloudflare Email Routing for domenet og send f.eks. `edi@<domenet>` til workeren `booking`. Fila kan ligge som vedlegg eller i selve e-posten. For springnova.no, der vanlig e-post går til Google, må Email Routing slås på for et underdomene (f.eks. `edi@edi.springnova.no`) så Google-e-posten ikke påvirkes.
 
 Avsender-ID og tjenestekoder (TSR 19 Ekspress, 20 Distribusjon, 21 Møbellevering) bestemmer vi selv og gir til Logistra. SFTP støttes ikke direkte (Cloudflare Workers kan ikke være SFTP-server). Hvis Logistra bare kan levere på SFTP, trengs en liten egen SFTP-tjeneste som sender filene videre til `/api/edi`.
