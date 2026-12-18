@@ -69,7 +69,8 @@ function sameSecret(a, b) {
 
 export async function ediHttp(request, env) {
   const token = (env.EDI_TOKEN || '').trim()
-  if (!token || !(env.SUPABASE_SERVICE_ROLE_KEY || '').trim()) return json({ error: 'EDI er ikke satt opp (mangler EDI_TOKEN eller SUPABASE_SERVICE_ROLE_KEY)' }, 503)
+  const missing = [!token && 'EDI_TOKEN', !(env.SUPABASE_SERVICE_ROLE_KEY || '').trim() && 'SUPABASE_SERVICE_ROLE_KEY'].filter(Boolean)
+  if (missing.length) return json({ error: `EDI er ikke satt opp. Mangler i Cloudflare: ${missing.join(', ')}` }, 503)
   const url = new URL(request.url)
   const given = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || ''
   if (!sameSecret(given.trim(), token)) return json({ error: 'Feil eller manglende nøkkel' }, 401)
