@@ -1,7 +1,7 @@
 -- EDI-mottak: kunder som Gulvhandelen og Sportienda sender transportoppdrag (IFTMIN) fra Cargonizer
 -- eller andre fraktsystemer, og oppdragene blir ordrer med status Booket.
--- * edi_partners: hvem som får sende. Avsender-ID er UNB-avsenderen i EDI-fila (IntegrationId hos
---   Logistra/Frakt24), og kunden er firmaet i kontaktboken som faktureres.
+-- * edi_partners: hvem som får sende. Avsender-ID er UNB-avsenderen i EDI-fila (avtalt med
+--   Logistra for kunden), og kunden er firmaet i kontaktboken som faktureres.
 -- * edi_messages: logg over alt som er mottatt, også det som feilet, med hele fila.
 -- * orders.external_ref: sendingsnummeret fra kunden. Samme sendingsnummer fra samme kunde blir ikke en ny ordre.
 -- * edi_import_order: kalles bare av Cloudflare-workeren med service role-nøkkelen.

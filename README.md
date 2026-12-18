@@ -180,7 +180,7 @@ Kunder logger inn på samme nettadresse som bookingsystemet. En bruker med rolle
 
 ## EDI fra kunder (Cargonizer / IFTMIN)
 
-Kunder som booker frakt i Cargonizer (Logistra) eller et annet fraktsystem kan sende oppdragene rett inn i bookingsystemet som EDIFACT IFTMIN, slik Gulvhandelen og Sportienda i dag sender til Frakt24. Hvert oppdrag blir en ordre med status **Booket**, kunden blir fraktbetaler, og avsender, mottaker, kolli, vekt, mål og sendingsnummer fylles ut. Samme sendingsnummer to ganger fra samme kunde blir ikke en ny ordre. Fanen **EDI** viser alt som er mottatt, også filer som feilet, og hvilken ordre de ble til.
+Kunder som booker frakt i Cargonizer (Logistra) eller et annet fraktsystem kan sende oppdragene rett inn i bookingsystemet som EDIFACT IFTMIN. Dette erstatter Frakt24: Gulvhandelen og Sportienda skal sende hit i stedet. Hvert oppdrag blir en ordre med status **Booket**, kunden blir fraktbetaler, og avsender, mottaker, kolli, vekt, mål og sendingsnummer fylles ut. Samme sendingsnummer to ganger fra samme kunde blir ikke en ny ordre. Fanen **EDI** viser alt som er mottatt, også filer som feilet, og hvilken ordre de ble til.
 
 Oppsett:
 
@@ -194,4 +194,4 @@ Oppsett:
    - **HTTP:** `POST https://<nettsiden>/api/edi?token=<EDI_TOKEN>` med fila som body.
    - **E-post:** slå på Cloudflare Email Routing for domenet og send f.eks. `edi@<domenet>` til workeren `booking`. Fila kan ligge som vedlegg eller i selve e-posten.
 
-SFTP støttes ikke direkte (Cloudflare Workers kan ikke være SFTP-server). Hvis Logistra bare kan levere på SFTP, er det enkleste å fortsette via Frakt24 til vi har en egen SFTP-tjeneste.
+Avsender-ID og tjenestekoder (TSR 19 Ekspress, 20 Distribusjon, 21 Møbellevering) bestemmer vi selv og gir til Logistra. SFTP støttes ikke direkte (Cloudflare Workers kan ikke være SFTP-server). Hvis Logistra bare kan levere på SFTP, trengs en liten egen SFTP-tjeneste som sender filene videre til `/api/edi`.

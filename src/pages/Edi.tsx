@@ -60,7 +60,7 @@ export default function Edi() {
       <p className="note">Kunder som booker i Cargonizer eller et annet fraktsystem kan sende oppdragene rett hit (EDIFACT IFTMIN). Hvert oppdrag blir en ordre med status Booket, og kunden blir fraktbetaler. Samme sendingsnummer to ganger blir ikke en ny ordre.</p>
 
       <h3>Avsendere</h3>
-      <p className="note">Avsender-ID er UNB-avsenderen i EDI-fila (IntegrationId som Logistra/Frakt24 har gitt kunden). Filer fra ukjente avsendere blir ikke til ordrer, men vises i loggen under.</p>
+      <p className="note">Avsender-ID er UNB-avsenderen i EDI-fila (den vi har avtalt med Logistra for kunden). Filer fra ukjente avsendere blir ikke til ordrer, men vises i loggen under.</p>
       <div className="scroll">
         <table className="stack">
           <thead><tr><th>Navn</th><th>Avsender-ID</th><th>Kunde (fraktbetaler)</th><th>Aktiv</th></tr></thead>
