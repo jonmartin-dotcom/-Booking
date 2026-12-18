@@ -76,7 +76,13 @@ export const isoWeek = (d: Date) => {
 export const fileSize = (b: number) => (b > 1048576 ? num(b / 1048576, 1) + ' MB' : num(Math.max(1, b / 1024)) + ' KB')
 export const mayInvoice = (p: Profile) => p.role === 'admin' || (p.role === 'broker' && !!p.can_invoice)
 export const fmtDate = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? s + 'T12:00' : s).toLocaleDateString('nb-NO') : '')
-export const errText = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e))
+export const errText = (e: unknown) => {
+  const msg = e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e)
+  // PGRST204: the app sends a column the database does not have yet, i.e. a migration has not been run
+  const col = /Could not find the '([^']+)' column of '([^']+)'/.exec(msg)
+  if (col) return `Databasen mangler feltet «${col[1]}» i tabellen «${col[2]}». En databaseoppdatering i supabase/migrations er ikke kjørt i Supabase ennå (se README).`
+  return msg
+}
 
 // Kunden som betaler frakten: avsender, mottaker eller en egen fraktbetaler
 export const billToId = (o: { bill_to: string; sender_contact_id: string | null; receiver_contact_id: string | null; payer_contact_id?: string | null }) =>
