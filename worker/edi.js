@@ -1,4 +1,4 @@
-// EDI-mottak (IFTMIN). Kunder som Gulvhandelen og Secundo booker i Cargonizer eller et annet fraktsystem,
+// EDI-mottak (IFTMIN). Kunder som Gulvhandelen og Sportienda booker i Cargonizer eller et annet fraktsystem,
 // og oppdragene kommer inn her og blir ordrer med status Booket.
 //
 // To måter å ta imot på:
