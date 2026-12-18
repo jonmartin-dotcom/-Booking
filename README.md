@@ -53,6 +53,21 @@ Repoet har en ferdig `wrangler.jsonc`, så Cloudflare vet hvordan siden bygges.
 
 I Cloudflare: åpne Workeren, **Settings → Domains & Routes → Add → Custom domain**. Husk å oppdatere Site URL i Supabase.
 
+## Eget domene (booking.springnova.no)
+
+Siden ligger fra start på `booking.<konto>.workers.dev`. For en fast adresse som ikke avhenger av kontonavnet kobles workeren til et eget domene. Cloudflare krever at domenet bruker Cloudflare sin DNS (gratisplanen holder).
+
+1. **Legg domenet inn i Cloudflare:** Cloudflare-dashbordet → **Add a domain** → skriv `springnova.no` → velg **Free**. Cloudflare leser inn eksisterende DNS-oppføringer. Sjekk at disse er med (e-post på Google og nettside på Wix):
+   - `MX` springnova.no → `aspmx.l.google.com` (1), `alt1`/`alt2.aspmx.l.google.com` (5), `alt3`/`alt4.aspmx.l.google.com` (10)
+   - `TXT` springnova.no → `v=spf1 include:_spf.google.com ~all` og `google-site-verification=…`
+   - `TXT` _dmarc → `v=DMARC1; p=quarantine`
+   - `A` springnova.no → `185.230.63.107` og `CNAME` www → `pointing.wixdns.net`, begge med grå sky (**DNS only**)
+2. **Bytt navnetjenere** der domenet er registrert (i dag `ns.datacenter.no` og `ns2.datacenter.no`) til de to Cloudflare viser. Det tar fra noen minutter til noen timer før Cloudflare sier **Active**.
+3. **Koble workeren:** Workers & Pages → **booking** → **Settings → Domains & Routes → Add → Custom domain** → `booking.springnova.no`. Cloudflare lager DNS-oppføring og sertifikat selv.
+4. **Supabase:** Authentication → URL Configuration: sett **Site URL** til `https://booking.springnova.no` og legg den til under **Redirect URLs** (behold gjerne den gamle workers.dev-adressen der også). Ellers peker lenker i e-poster for registrering og nytt passord til feil sted.
+
+Den gamle `workers.dev`-adressen fortsetter å virke. EDI-adressen blir `https://booking.springnova.no/api/edi?token=<EDI_TOKEN>`, og invitasjonslenker til kundeportalen bruker automatisk adressen siden åpnes på.
+
 ## Fakturering: importfil til PowerOffice (frem til Unimicro er koblet til)
 
 Så lenge Unimicro-nøklene ikke er lagt inn i Cloudflare, lager **Fakturer** en Excel-fil (.xlsx) i PowerOffice Go sitt importformat for ordre ([ordreimport](https://hjelpesenter.poweroffice.no/ordreimport-filoppsett)). Samlefaktura gir én ordre per kunde med én linje per oppdrag; enkeltfakturaer gir én ordre per oppdrag. Ordrene føres på avdelingskode **3** (Transport) og merkes som Fakturert i bookingsystemet når filen lages. Filen kan lastes ned igjen fra «Siste fakturaer».
@@ -191,7 +206,7 @@ Oppsett:
    - `EDI_ALLOWED_FROM` (valgfritt) = e-postadresser eller domener som får sende EDI på e-post, f.eks. `logistra.no`
 3. Under **EDI** i bookingsystemet: legg til avsenderen med avsender-ID (UNB-avsender / IntegrationId i fila) og velg kunden i kontaktboken.
 4. Be Logistra sende EDI-filene for kunden til én av disse:
-   - **HTTP:** `POST https://<nettsiden>/api/edi?token=<EDI_TOKEN>` med fila som body.
-   - **E-post:** slå på Cloudflare Email Routing for domenet og send f.eks. `edi@<domenet>` til workeren `booking`. Fila kan ligge som vedlegg eller i selve e-posten.
+   - **HTTP:** `POST https://booking.springnova.no/api/edi?token=<EDI_TOKEN>` med fila som body.
+   - **E-post:** slå på Cloudflare Email Routing for domenet og send f.eks. `edi@<domenet>` til workeren `booking`. Fila kan ligge som vedlegg eller i selve e-posten. For springnova.no, der vanlig e-post går til Google, må Email Routing slås på for et underdomene (f.eks. `edi@edi.springnova.no`) så Google-e-posten ikke påvirkes.
 
 Avsender-ID og tjenestekoder (TSR 19 Ekspress, 20 Distribusjon, 21 Møbellevering) bestemmer vi selv og gir til Logistra. SFTP støttes ikke direkte (Cloudflare Workers kan ikke være SFTP-server). Hvis Logistra bare kan levere på SFTP, trengs en liten egen SFTP-tjeneste som sender filene videre til `/api/edi`.
