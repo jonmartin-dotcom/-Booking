@@ -13,15 +13,17 @@ export type InvoiceOrder = {
   sender: Partial<Party>; receiver: Partial<Party>; price: number; colli: number; weight: number; vat_free?: boolean; invoice_text?: string
 }
 export type InvoicePayload = {
-  id: string; kind: 'combined' | 'single'; doc_no: number; customer_no: string; customer_name: string; org_no?: string; amount: number
+  id: string; kind: 'combined' | 'single'; doc_no: number; customer_no: string; customer_name: string; org_no?: string; contact_person?: string; address?: { address?: string; zip?: string; city?: string }; amount: number
   orders: InvoiceOrder[]
 }
 export type FileSettings = { productCode: string; vatFreeProductCode?: string; departmentCode: string; lineText?: string }
 export const DEFAULT_LINE_TEXT = 'Frakt'
+// PowerOffice krever kontaktperson (Deres referanse) for EHF. Mangler den i kontaktboken, brukes denne.
+export const DEFAULT_CONTACT_PERSON = 'Regnskap'
 export const DEFAULT_PRODUCT = 'FRAKT'
 export const DEFAULT_VAT_FREE_PRODUCT = 'FRAKT-IMPORT'
 
-const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'ContactName', 'OrganizationNo', 'MailCountry', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
+const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'ContactName', 'OrganizationNo', 'MailAddress1', 'MailPostcode', 'MailCity', 'MailCountry', 'ContactPersonFirstName', 'ContactPersonLastName', 'InvoiceDelivery', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
 
 const ddmmyyyy = (d: Date) => `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`
 const date = (d: string | null) => (d ? d.split('-').reverse().join('.') : '')
@@ -53,6 +55,13 @@ export function orderLines(o: InvoiceOrder, defaultText = DEFAULT_LINE_TEXT) {
   }
 }
 
+// «Kari Nordmann» → ['Kari', 'Nordmann']; tom → ['Regnskap', null]
+export function contactName(name?: string): [string, string | null] {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return [DEFAULT_CONTACT_PERSON, null]
+  return [parts[0], parts.slice(1).join(' ') || null]
+}
+
 export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, today = new Date()) {
   const rows: (string | number | null)[][] = [['[Orders]'], COLUMNS]
   const row = (v: Record<string, string | number | null | undefined>) => COLUMNS.map(c => v[c] ?? null)
@@ -68,7 +77,14 @@ export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, tod
       // ellers feiler posteringen med «Navnet er ikke spesifisert for kundenummer …».
       ContactName: inv.customer_name || null,
       OrganizationNo: inv.org_no?.replace(/\D/g, '') || null,
+      // EHF krever postadresse med postnummer
+      MailAddress1: inv.address?.address || null,
+      MailPostcode: inv.address?.zip || null,
+      MailCity: inv.address?.city || null,
       MailCountry: 'NO',
+      ContactPersonFirstName: contactName(inv.contact_person)[0],
+      ContactPersonLastName: contactName(inv.contact_person)[1],
+      InvoiceDelivery: 3, // 1 = e-post, 2 = utskrift, 3 = EHF (påbudt fra 01.01.2027)
       DepartmentCode: s.departmentCode || null,
     }))
     let sort = 0
