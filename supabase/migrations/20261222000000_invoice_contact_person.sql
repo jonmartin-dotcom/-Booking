@@ -1,5 +1,6 @@
 -- Kontaktperson på fakturaen: PowerOffice krever kontaktperson (Deres referanse) for å sende EHF.
--- invoice_json tar nå med kontaktpersonen fra kontaktboken. Trygt å kjøre flere ganger.
+-- EHF krever også postadresse med postnummer. invoice_json tar nå med kontaktperson og fakturaadresse
+-- (ellers besøksadresse) fra kontaktboken. Trygt å kjøre flere ganger.
 alter table public.orders add column if not exists invoice_text text not null default '';
 
 create or replace function public.invoice_json(p_invoice_id uuid) returns jsonb
@@ -7,7 +8,11 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'id', i.id, 'kind', i.kind, 'doc_no', i.doc_no, 'status', i.status, 'created_at', i.created_at,
     'customer_no', i.customer_no, 'customer_name', i.customer_name, 'org_no', trim(coalesce(c.org_no, '')),
-    'contact_person', trim(coalesce(c.contact_person, '')), 'amount', i.amount,
+    'contact_person', trim(coalesce(c.contact_person, '')),
+    'address', case when trim(coalesce(c.invoice_address, '')) <> '' and trim(coalesce(c.invoice_zip, '')) <> ''
+      then jsonb_build_object('address', trim(c.invoice_address), 'zip', trim(c.invoice_zip), 'city', trim(coalesce(c.invoice_city, '')))
+      else jsonb_build_object('address', trim(coalesce(c.address, '')), 'zip', trim(coalesce(c.zip, '')), 'city', trim(coalesce(c.city, ''))) end,
+    'amount', i.amount,
     'orders', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', o.id, 'order_no', o.order_no, 'pickup_date', o.pickup_date, 'delivery_date', o.delivery_date,
