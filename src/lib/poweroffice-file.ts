@@ -23,7 +23,7 @@ export const DEFAULT_CONTACT_PERSON = 'Regnskap'
 export const DEFAULT_PRODUCT = 'FRAKT'
 export const DEFAULT_VAT_FREE_PRODUCT = 'FRAKT-IMPORT'
 
-const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'ContactName', 'OrganizationNo', 'MailCountry', 'ContactPersonFirstName', 'ContactPersonLastName', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
+const COLUMNS = ['OrderNo', 'OrderDate', 'CustomerNo', 'ContactName', 'OrganizationNo', 'MailCountry', 'ContactPersonFirstName', 'ContactPersonLastName', 'InvoiceDelivery', 'DepartmentCode', 'Reference', 'ProductCode', 'ProductName', 'ProductType', 'Description', 'Quantity', 'OrderLineUnitPrice', 'SortOrder']
 
 const ddmmyyyy = (d: Date) => `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`
 const date = (d: string | null) => (d ? d.split('-').reverse().join('.') : '')
@@ -80,6 +80,7 @@ export function powerOfficeRows(invoices: InvoicePayload[], s: FileSettings, tod
       MailCountry: 'NO',
       ContactPersonFirstName: contactName(inv.contact_person)[0],
       ContactPersonLastName: contactName(inv.contact_person)[1],
+      InvoiceDelivery: 3, // 1 = e-post, 2 = utskrift, 3 = EHF (påbudt fra 01.01.2027)
       DepartmentCode: s.departmentCode || null,
     }))
     let sort = 0
